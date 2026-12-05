@@ -4,7 +4,7 @@
    (/documents/<id>, turned into ?doc=<id> by 404.html). */
 (function () {
   'use strict';
-  window.XT_VERSION = 'v7';
+  window.XT_VERSION = 'v8';
   var $ = XT.$;
   var renderTimer = null;
 
