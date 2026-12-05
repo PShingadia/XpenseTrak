@@ -377,9 +377,9 @@
       h +=
         '<div class="btns"><button class="btn" data-do="csv"' +
         (list.length ? '' : ' disabled') +
-        '>Download Claim CSV</button><button class="btn primary" data-do="zip"' +
+        '>Claim CSV</button><button class="btn primary" data-do="zip"' +
         (list.length ? '' : ' disabled') +
-        '>CSV + Receipts ZIP</button></div><p id="ex-msg" class="muted small" role="status"></p>' +
+        '>ZIP With Receipts</button></div><p id="ex-msg" class="muted small" role="status"></p>' +
         '<p class="muted small">The Claim CSV has the same layout as your reclaim workbook (rows 1–6 and the columns), to paste straight in; its receipt links open the original after you sign in. The ZIP adds the full accountant CSVs and the original receipts, so your accountant needs no account; share it securely.</p>';
       if (f.basis === 'log') {
         var lg = XT.get('logs', f.logId);

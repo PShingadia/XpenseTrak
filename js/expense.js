@@ -66,6 +66,15 @@
       ocr: null
     };
   }
+  function merchantIdFor(name) {
+    var n = Money.norm(name);
+    var m =
+      n &&
+      Store.all('merchants').filter(function (x) {
+        return !x.archived && Money.norm(x.name) === n;
+      })[0];
+    return m ? m.id : null;
+  }
   function fromRecord(e) {
     var sign = e.grossMinor < 0 ? -1 : 1;
     function pos(v) {
@@ -96,7 +105,7 @@
       paymentId: e.paymentId || null,
       clientId: e.clientId || null,
       description: e.description || '',
-      merchantId: e.merchantId || null,
+      merchantId: e.merchantId || merchantIdFor(e.merchantName),
       merchantName: e.merchantName || '',
       supplierVatNumber: e.supplierVatNumber || '',
       docType: e.docType || (e.grossMinor < 0 ? 'credit' : 'receipt'),
@@ -395,7 +404,12 @@
         '<span class="val' +
         (f.categoryId ? ' set' : '') +
         '">' +
-        (f.categoryId ? esc(XT.catIcon(f.categoryId) + ' ' + XT.nameOf('categories', f.categoryId)) : 'Uncategorised') +
+        (f.categoryId
+          ? '<i class="dot" style="background:' +
+            esc(XT.catColour(f.categoryId)) +
+            '"></i>' +
+            esc(XT.nameOf('categories', f.categoryId))
+          : 'Uncategorised') +
         '</span><span class="chev">›</span>'
     });
     h += row('payment', 'Payment', XT.nameOf('payments', f.paymentId, 'None'), !!f.paymentId);

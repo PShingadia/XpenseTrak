@@ -185,7 +185,7 @@
           .join(' · ') +
         '</div></div>' +
         '<p class="muted small">Your records are also kept by Supabase, but a copy you hold yourself (e.g. in OneDrive) means you never depend on one company. Save the file somewhere outside this app. This app can’t back up on a schedule by itself; it reminds you when a backup is over 7 days old.</p>' +
-        '<div class="btns"><button class="btn" id="bk-json">Back Up Records (JSON)</button><button class="btn primary" id="bk-zip">Full Backup With Files (ZIP)</button></div><p id="bk-msg" class="muted small" role="status"></p>' +
+        '<div class="btns"><button class="btn" id="bk-json">Records Only</button><button class="btn primary" id="bk-zip">Everything (ZIP)</button></div><p id="bk-msg" class="muted small" role="status"></p>' +
         '<div class="section-title">Restore</div><p class="muted small">Choose a backup (JSON or ZIP). You see what it holds before anything changes. Ids, dates and file links are kept.</p><input type="file" id="bk-file" accept=".json,.zip,application/json,application/zip"><div id="bk-preview"></div>' +
         '<div class="section-title">Copies on This Device</div><p class="muted small">Made automatically once a day and before any restore or import. Restoring one puts every record back as it was then; anything added since is kept.</p><div class="list" id="bk-snaps"><div class="empty">Loading…</div></div>'
     });
@@ -552,7 +552,7 @@
   ];
   function importer() {
     var st = {rows: null, head: null, map: {}, entityId: 'ent-amltd', files: {}};
-    var p = XT.panel({title: 'Import From XpenseTracker', body: '<div id="im"></div>'});
+    var p = XT.panel({title: 'Import', body: '<div id="im"></div>'});
     function draw() {
       var h =
         '<p class="muted small">In XpenseTracker, export your expenses as CSV (and any receipt images), save them to Files, then choose them here. Nothing is saved until you check the preview and tap Import.</p>' +

@@ -142,9 +142,7 @@
           '" data-id="' +
           esc(r.id) +
           '">' +
-          (col === 'categories'
-            ? '<span class="ico" style="background:' + esc(r.colour) + '33">' + esc(r.icon || '•') + '</span>'
-            : '') +
+          (col === 'categories' ? XT.catBadge(r.id) : '') +
           '<span class="main"><span class="t">' +
           esc(r[key]) +
           (r.id === defId ? ' <span class="badge ok">Default</span>' : '') +

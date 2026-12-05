@@ -431,13 +431,7 @@
       '"' +
       (e.status === 'void' ? ' style="opacity:.55"' : '') +
       '>' +
-      (selecting
-        ? '<span class="ico">' + (sel ? '☑︎' : '☐') + '</span>'
-        : '<span class="ico" style="background:' +
-          esc(XT.catColour(e.categoryId)) +
-          '33">' +
-          esc(XT.catIcon(e.categoryId)) +
-          '</span>') +
+      (selecting ? '<span class="ico">' + (sel ? '☑︎' : '☐') + '</span>' : XT.catBadge(e.categoryId)) +
       '<span class="main"><span class="t">' +
       esc(title) +
       badges +

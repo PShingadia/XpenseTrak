@@ -1377,3 +1377,63 @@ input.switch:checked::after {
 .bubble.ai {
   max-width: 100%;
 }
+
+/* ---- review polish ---- */
+.ico.cat {
+  font: 700 12px var(--font-body);
+  letter-spacing: 0.02em;
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: 0;
+}
+.logcard .top .name {
+  flex: 1;
+  min-width: 0;
+}
+.logcard .top .total {
+  flex: none;
+  white-space: nowrap;
+}
+.chips.wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+details.card > summary {
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+details.card > summary::-webkit-details-marker {
+  display: none;
+}
+details.card > summary::after {
+  content: '⌄';
+  margin-left: auto;
+  color: var(--muted);
+}
+details.card[open] > summary::after {
+  transform: rotate(180deg);
+}
+input[type='file'] {
+  padding: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+input[type='file']::file-selector-button {
+  font: 600 14px var(--font-body);
+  margin-right: 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+}

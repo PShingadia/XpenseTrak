@@ -208,13 +208,7 @@
             '<div class="row" data-id="' +
             esc(r.id) +
             '">' +
-            (col === 'categories'
-              ? '<span class="ico" style="background:' +
-                esc(r.colour || '#888') +
-                '33">' +
-                esc(r.icon || '•') +
-                '</span>'
-              : '') +
+            (col === 'categories' ? XT.catBadge(r.id) : '') +
             '<span class="main"><span class="t">' +
             (r.parentId ? '↳ ' : '') +
             esc(r[sc.name]) +

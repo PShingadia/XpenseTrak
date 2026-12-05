@@ -72,7 +72,7 @@
         esc(ent ? ent.name : '') +
         (ent && ent.vatRegistered ? ' is VAT registered.' : ' isn’t VAT registered, so no VAT is reclaimable.') +
         ' Use the VAT printed on the receipt where there is one. Unknown stays unknown: it is never counted as zero.</p>' +
-        '<div class="chips">' +
+        '<div class="chips wrap">' +
         codes
           .map(function (c) {
             var r = XT.vatRateOn(c.id, f.date);
