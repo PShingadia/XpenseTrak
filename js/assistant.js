@@ -706,9 +706,11 @@
               })
             : [card.changes[+d.ch.split(':')[1]]];
           var yes = d.chall || d.ch.split(':')[2] === 'yes';
+          var before = [];
           list.forEach(function (x) {
             if (!yes) return (x.state = 'no');
             try {
+              before.push(Store.get('expenses', x.expenseId));
               applyChange(x);
               x.state = 'done';
             } catch (e) {
@@ -716,7 +718,20 @@
             }
           });
           keep();
-          return draw();
+          draw();
+          // Undo puts each expense back exactly as it was
+          if (yes && before.length)
+            XT.toast('Changed ' + before.length + ' expense' + (before.length === 1 ? '' : 's') + '.', function () {
+              before.forEach(function (e) {
+                if (e) Store.put('expenses', e.id, e, 'edit', 'Undo assistant change');
+              });
+              list.forEach(function (x) {
+                if (x.state === 'done') x.state = 'open';
+              });
+              keep();
+              draw();
+            });
+          return;
         }
       }
     );

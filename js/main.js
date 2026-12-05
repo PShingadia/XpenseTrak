@@ -4,7 +4,7 @@
    (/documents/<id>, turned into ?doc=<id> by 404.html). */
 (function () {
   'use strict';
-  window.XT_VERSION = 'v5';
+  window.XT_VERSION = 'v6';
   var $ = XT.$;
   var renderTimer = null;
 
@@ -120,6 +120,7 @@
           seeded = true;
         }
         Starter.apply();
+        Safety.daily();
         var made = XT.rollover();
         if (made.length && !seeded)
           XT.toast(

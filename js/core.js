@@ -31,6 +31,55 @@
     });
   }
 
+  // ---- folding sections: tap a card's heading, a group's heading or a section title to fold it away ----
+  // Remembered on this device by its heading. Applied after each screen is drawn (applyFolds).
+  var FOLD_KEY = 'xpense-folds';
+  function folds() {
+    try {
+      return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}');
+    } catch (e) {
+      return {};
+    }
+  }
+  function foldTarget(head) {
+    if (head.matches('.card > h3')) return head.parentElement;
+    if (head.matches('.group-head')) return head.parentElement;
+    if (head.matches('.section-title') && head.nextElementSibling && head.nextElementSibling.matches('.list'))
+      return head.nextElementSibling;
+    return null;
+  }
+  function foldName(head) {
+    // a group's heading is "label  £total": only the label names it
+    var label = head.matches('.group-head') && head.firstElementChild ? head.firstElementChild : head;
+    return (location.hash.split('/')[1] || 'logs') + ':' + label.textContent.trim();
+  }
+  function applyFolds(root) {
+    var f = folds();
+    $$('.card > h3, .group-head, .section-title', root).forEach(function (h) {
+      var t = foldTarget(h);
+      if (!t) return;
+      h.classList.add('foldable');
+      var on = !!f[foldName(h)];
+      t.classList.toggle('folded', on);
+      h.classList.toggle('is-folded', on);
+    });
+  }
+  document.addEventListener('click', function (ev) {
+    var h = ev.target.closest('.foldable');
+    if (!h || ev.target.closest('button,a,input,select')) return;
+    var t = foldTarget(h);
+    if (!t) return;
+    var on = !t.classList.contains('folded');
+    t.classList.toggle('folded', on);
+    h.classList.toggle('is-folded', on);
+    var f = folds();
+    if (on) f[foldName(h)] = 1;
+    else delete f[foldName(h)];
+    try {
+      localStorage.setItem(FOLD_KEY, JSON.stringify(f));
+    } catch (e) {}
+  });
+
   // ---- toast: a short message at the bottom, optionally with an action ----
   var toastTimer;
   function toast(msg, action, label) {
@@ -349,6 +398,7 @@
     $: $,
     $$: $$,
     fresh: fresh,
+    applyFolds: applyFolds,
     onTap: onTap,
     toast: toast,
     confirmBox: confirmBox,

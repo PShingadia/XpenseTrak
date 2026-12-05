@@ -219,6 +219,10 @@
       var e = Store.get('expenses', opts.id);
       if (!e) return XT.toast('That expense no longer exists.');
       f = fromRecord(e);
+    } else if (opts.copyOf) {
+      var src = Store.get('expenses', opts.copyOf);
+      var lg = src && XT.get('logs', src.logId);
+      f = copyOf(opts.copyOf, lg && lg.status === 'active' ? lg.id : Store.settings().lastLogId);
     } else f = blank(opts.logId || Store.settings().lastLogId);
     if (!f.logId || !XT.get('logs', f.logId)) {
       // no log chosen yet: this month's business log first
@@ -463,6 +467,9 @@
     }
     if (f.id) {
       h += '<div class="section-title">More</div><div class="list">';
+      if (f.status !== 'void')
+        h +=
+          '<button class="row" data-act="copy"><span class="main t">Copy as New Expense</span><span class="chev">›</span></button>';
       if (!ro && f.status !== 'void')
         h +=
           '<button class="row" data-act="move"><span class="main t">Move to Log</span><span class="chev">›</span></button>';
@@ -554,7 +561,7 @@
       if (!cur.readOnly && ev.dataTransfer.files.length) addFiles(ev.dataTransfer.files);
     });
     XT.onTap(p, '[data-row], #x-scan, #x-read, #x-draft, #x-save, [data-act], .thumb, .x', function (el, ev) {
-      if (cur.readOnly && !el.dataset.doc && el.dataset.act !== 'details') return;
+      if (cur.readOnly && !el.dataset.doc && el.dataset.act !== 'details' && el.dataset.act !== 'copy') return;
       if (el.classList.contains('x')) {
         ev.stopPropagation();
         return removeFile(+el.dataset.rm);
@@ -1083,40 +1090,82 @@
         XT.closePanel(cur.p);
         cur = null;
       });
-    if (a === 'void')
-      return XT.confirmBox({
-        title: 'Void This Expense?',
-        text: 'It stops counting in totals and exports. The record and its files are kept, and you can restore it.',
-        reason: 'Reason',
-        ok: 'Void',
-        danger: true
-      }).then(function (why) {
-        if (!why) return;
-        var e = Store.get('expenses', f.id);
-        e.status = 'void';
-        e.voidReason = why;
-        e.voidedAt = new Date().toISOString();
-        Store.put('expenses', f.id, e, 'void', why);
-        XT.closePanel(cur.p);
-        cur = null;
-        XT.toast('Expense voided.', function () {
-          var e2 = Store.get('expenses', f.id);
-          e2.status = 'confirmed';
-          delete e2.voidReason;
-          Store.put('expenses', f.id, e2, 'restore', 'Undo');
-        });
-      });
-    if (a === 'unvoid') {
-      var e = Store.get('expenses', f.id);
-      e.status = 'confirmed';
-      delete e.voidReason;
-      Store.put('expenses', f.id, e, 'restore');
+    if (a === 'copy') {
       XT.closePanel(cur.p);
       cur = null;
-      return XT.toast('Expense restored.');
+      return open({copyOf: f.id});
+    }
+    if (a === 'void')
+      return voidExpense(f.id, function () {
+        XT.closePanel(cur.p);
+        cur = null;
+      });
+    if (a === 'unvoid') {
+      restoreExpense(f.id);
+      XT.closePanel(cur.p);
+      cur = null;
+      return;
     }
     if (a === 'details') return details(f.id);
   }
+  // Void (asks for a reason; the record and its files are kept), with Undo
+  function voidExpense(id, after) {
+    return XT.confirmBox({
+      title: 'Void This Expense?',
+      text: 'It stops counting in totals and exports. The record and its files are kept, and you can restore it.',
+      reason: 'Reason',
+      ok: 'Void',
+      danger: true
+    }).then(function (why) {
+      if (!why) return;
+      var e = Store.get('expenses', id);
+      e.status = 'void';
+      e.voidReason = why;
+      e.voidedAt = new Date().toISOString();
+      Store.put('expenses', id, e, 'void', why);
+      if (after) after();
+      XT.toast('Expense voided.', function () {
+        restoreExpense(id, 'Undo');
+      });
+    });
+  }
+  function restoreExpense(id, why) {
+    var e = Store.get('expenses', id);
+    if (!e || e.status !== 'void') return;
+    e.status = 'confirmed';
+    delete e.voidReason;
+    delete e.voidedAt;
+    Store.put('expenses', id, e, 'restore', why);
+    if (!why) XT.toast('Expense restored.');
+  }
+  // Copy: a new expense like this one (who, what, how and the amount), dated today, without files
+  function copyOf(id, logId) {
+    var src = Store.get('expenses', id);
+    var f = blank(logId);
+    if (!src) return f;
+    var c = fromRecord(src);
+    [
+      'gross',
+      'currency',
+      'fxRate',
+      'categoryId',
+      'paymentId',
+      'clientId',
+      'description',
+      'merchantId',
+      'merchantName',
+      'notes',
+      'recoveryPct'
+    ].forEach(function (k) {
+      f[k] = c[k];
+    });
+    f.docType = c.docType === 'credit' ? 'credit' : 'receipt';
+    f.allocs = c.allocs.map(function (al) {
+      return Object.assign({}, al, {source: al.source === 'document' ? 'manual' : al.source});
+    });
+    return f;
+  }
+
   function details(id) {
     var e = Store.get('expenses', id);
     var hist = Store.all('audit')
@@ -1209,6 +1258,8 @@
     CURRENCIES: CURRENCIES,
     current: function () {
       return cur;
-    }
+    },
+    voidExpense: voidExpense,
+    restoreExpense: restoreExpense
   };
 })();

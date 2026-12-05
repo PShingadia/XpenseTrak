@@ -477,6 +477,7 @@
       (st.drill ? '<button class="btn" data-clear="1">Clear Selection</button>' : '') +
       '<button class="btn" data-export="1">Export This Selection</button></div>';
     main.innerHTML = h;
+    XT.applyFolds(main);
   }
 
   function wire(main) {

@@ -503,7 +503,15 @@
         cur.archived = !cur.archived;
         Store.put(col, id, cur, cur.archived ? 'archive' : 'restore');
         XT.closePanel(p);
-        return after();
+        after();
+        if (cur.archived)
+          XT.toast('Archived ' + (cur[sc.name] || '') + '.', function () {
+            var back = Store.get(col, id);
+            back.archived = false;
+            Store.put(col, id, back, 'restore', 'Undo');
+            after();
+          });
+        return;
       }
       if (b.dataset.delete)
         return XT.confirmBox({

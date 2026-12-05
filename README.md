@@ -35,6 +35,7 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/files.js` | Originals: SHA-256, kept on the device until uploaded and checked, permanent links, scaled copies for reading. |
 | `js/core.js` | Page helpers, dialogs, panels, look-ups, the first-run lists, the monthly roll-over, the router helper. |
 | `js/starter.js` | Starting lists from the 2026 reclaim workbooks (merchants, descriptions, clients, MasterCard), the category list, log names; added once without duplicates. |
+| `js/safety.js` | Automatic copies of every record on the device (daily, and before a restore or import), restorable from Backup. |
 | `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description, Quick Template) and merchant defaults. |
 | `js/vat.js` | The VAT editor: one or more rates, from the document or calculated. |
 | `js/reading.js` | Read With Claude: opt-in, fills the form, checks the arithmetic and highlights uncertain values. |
@@ -46,13 +47,14 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/settings.js` | Settings lists: merchants (merge), categories, descriptions, payments, clients, templates, entities, VAT rates. |
 | `js/more.js` | The More tab: backup and restore, storage, activity, import from XpenseTracker, receipt-reading settings. |
 | `js/assistant.js` | The Ask tab: a quiet assistant that answers from your records and opens drafts or suggestions for you to confirm. |
+| `js/gestures.js` | Swipe an expense row left for Move / Void, right for Copy; pull down to sync. |
 | `js/main.js` | Start-up: sign-in, load and sync, first run, roll-over, routes, document links. Loaded last. |
 | `supabase/xpense-setup.sql` | One-off database and storage setup (above). |
 | `supabase/functions/xpense-read/index.ts` | The Claude function: Read With Claude (strict JSON schema) and the Ask assistant (one conversation step with tools); daily caps. |
 | `tests/` | Checks only; the app never loads them (below). |
 
 The scripts are plain JavaScript with no build step. Each one adds a single global object (`Money`, `Store`,
-`Files`, `XT`, `Starter`, `Pickers`, `VatForm`, `Reading`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
+`Files`, `XT`, `Starter`, `Safety`, `Pickers`, `VatForm`, `Reading`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
 `More`, `Assistant`) and starts with a comment saying what it does.
 
 ## Where to look, by what's on screen

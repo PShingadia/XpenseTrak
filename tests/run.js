@@ -91,6 +91,7 @@ function helpers(page) {
 
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({
+    hasTouch: true,
     viewport: opts.viewport || {width: 390, height: 844},
     colorScheme: opts.scheme || 'dark',
     acceptDownloads: true
@@ -120,6 +121,35 @@ async function shot(page, name) {
   if (!SHOTS) return;
   await page.waitForTimeout(350); // let panels finish sliding in
   await page.screenshot({path: path.join(SHOTS, name + '.png'), fullPage: false});
+}
+
+// swipe an element sideways with touch events (dx < 0 = left)
+function swipe(page, sel, dx) {
+  return page.evaluate(
+    ([sel, dx]) => {
+      const el = document.querySelector(sel);
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2,
+        y = r.top + r.height / 2;
+      const t = cx => new Touch({identifier: 1, target: el, clientX: cx, clientY: y});
+      el.dispatchEvent(
+        new TouchEvent('touchstart', {bubbles: true, cancelable: true, touches: [t(x)], changedTouches: [t(x)]})
+      );
+      for (let i = 1; i <= 6; i++)
+        el.dispatchEvent(
+          new TouchEvent('touchmove', {
+            bubbles: true,
+            cancelable: true,
+            touches: [t(x + (dx * i) / 6)],
+            changedTouches: [t(x + (dx * i) / 6)]
+          })
+        );
+      el.dispatchEvent(
+        new TouchEvent('touchend', {bubbles: true, cancelable: true, touches: [], changedTouches: [t(x + dx)]})
+      );
+    },
+    [sel, dx]
+  );
 }
 
 // ---- the tests ----
@@ -641,6 +671,86 @@ t(
       ),
       'audited'
     );
+  }
+);
+
+t(
+  'Momentum lessons: swipe left to Void (with Undo), right to Copy; Move has Undo; folds; on-device copies; no underlines',
+  async ({page, h}) => {
+    await h.tap('[data-log="log-ent-amltd-2026-12"]');
+    await h.addExpense({amount: '18.50', merchant: 'Pho'});
+    const id = await page.evaluate(() => Store.all('expenses')[0].id);
+    await page.waitForTimeout(400); // let the list redraw after saving
+    // swipe left: Move and Void appear; Void asks for a reason; Undo brings it back
+    await swipe(page, '.swipe .swipe-row', -200);
+    await page.waitForTimeout(300);
+    ok(await page.locator('.swipe.open [data-swipe="void"]').isVisible(), 'Void shown');
+    await page.click('.swipe.open [data-swipe="void"]');
+    ok((await h.text('.dialog')).includes('Void This Expense?'), 'asks first');
+    await h.reason('Entered twice');
+    eq(await page.evaluate(id => Store.get('expenses', id).status, id), 'void');
+    await page.click('#toast button');
+    eq(await page.evaluate(id => Store.get('expenses', id).status, id), 'confirmed', 'Undo');
+    // swipe right: Copy opens a new expense like it, dated today, no files
+    await page.waitForTimeout(200);
+    await swipe(page, '.swipe .swipe-row', 200);
+    await page.waitForTimeout(300);
+    await page.click('.swipe.open-l [data-swipe="copy"]');
+    await page.waitForSelector('.expense-panel #x-amount');
+    eq(await page.inputValue('#x-amount'), '18.50');
+    ok((await h.text('[data-row="merchant"] .val')).includes('Pho'));
+    eq(await page.inputValue('#x-date'), '2026-12-05');
+    await h.panelBack();
+    // Move with Undo
+    await page.evaluate(() => Store.put('logs', 'jan', XT.makeLog('ent-amltd', '2027-01-01', '2027-01-31')));
+    await page.waitForTimeout(200);
+    await swipe(page, '.swipe .swipe-row', -200);
+    await page.waitForTimeout(300);
+    await page.click('.swipe.open [data-swipe="move"]');
+    await page.click('.panel .row[data-id="jan"]');
+    await h.reason('Paid later');
+    eq(await page.evaluate(id => Store.get('expenses', id).logId, id), 'jan');
+    await page.click('#toast button');
+    eq(await page.evaluate(id => Store.get('expenses', id).logId, id), 'log-ent-amltd-2026-12', 'Undo move');
+    // fold a date group, and it stays folded after a redraw
+    await page.waitForTimeout(200);
+    await page.click('.group-head');
+    ok(!(await page.locator('.swipe').first().isVisible()), 'folded');
+    await page.goto(url + '/#/logs');
+    await page.goto(url + '/#/log/log-ent-amltd-2026-12');
+    await page.waitForSelector('.group-head');
+    ok(!(await page.locator('.swipe').first().isVisible()), 'still folded');
+    // on-device copies: made daily; restoring one puts a changed record back
+    const r = await page.evaluate(async id => {
+      const daily = (await Safety.list()).filter(x => x.reason === 'Daily').length;
+      const snap = await Safety.snapshot('Test');
+      const e = Store.get('expenses', id);
+      e.description = 'changed later';
+      Store.put('expenses', id, e);
+      await Safety.restore(snap.id);
+      return {
+        daily,
+        desc: Store.get('expenses', id).description || '',
+        after: (await Safety.list()).map(x => x.reason)
+      };
+    }, id);
+    eq(r.daily, 1, 'a daily copy made on start-up');
+    eq(r.desc, '', 'restored');
+    ok(r.after.includes('Before Restore'), 'a copy of now is kept first');
+    // the Backup screen lists the copies and restores one after asking
+    await page.goto(url + '/#/more/backup');
+    await page.waitForSelector('[data-snap]');
+    await page.locator('[data-snap]').first().click();
+    ok((await h.text('.dialog')).includes('Go Back to This Copy?'), 'asks first');
+    await h.ok();
+    await page.waitForSelector('.logcard');
+    // links have no underline
+    await page.goto(url + '/#/archive');
+    await page.waitForSelector('.head');
+    const deco = await page.evaluate(() =>
+      [...document.querySelectorAll('a')].map(a => getComputedStyle(a).textDecorationLine).filter(d => d !== 'none')
+    );
+    eq(deco.length, 0, 'underlined links');
   }
 );
 

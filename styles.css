@@ -65,8 +65,14 @@ h3 {
   letter-spacing: -0.01em;
   margin: 0;
 }
+/* links look like the rest of the app: no underlines */
 a {
   color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+a:hover {
+  opacity: 0.85;
 }
 button,
 input,
@@ -1057,4 +1063,147 @@ pre.code {
     bottom: 0;
     padding: 10px 28px;
   }
+}
+
+/* ---- swipe a row: right for Copy, left for Move / Void (gestures.js) ---- */
+.swipe {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.swipe:last-child {
+  border-bottom: 0;
+}
+.swipe .swipe-row {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  touch-action: pan-y;
+}
+.swipe .swipe-row .row {
+  border-bottom: 0;
+}
+.swipe-acts {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  visibility: hidden;
+}
+.swipe.open .swipe-acts {
+  visibility: visible;
+}
+.swipe-acts button,
+.swipe-left {
+  width: 84px;
+  border: 0;
+  color: #fff;
+  font: 700 13px var(--font-body);
+  cursor: pointer;
+}
+.sa-move {
+  background: #3a3f48;
+}
+.sa-del {
+  background: #e5484d;
+}
+.sa-ok,
+.swipe-left {
+  background: #2f9e6b;
+}
+.swipe-left {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  visibility: hidden;
+}
+.swipe.open-l .swipe-left {
+  visibility: visible;
+}
+
+/* ---- pull down to sync ---- */
+#ptr {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  left: 50%;
+  transform: translate(-50%, 0);
+  z-index: 90;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+#ptr span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid var(--muted);
+  border-top-color: var(--accent);
+}
+#ptr.show {
+  opacity: 1;
+}
+#ptr.ready span {
+  border-color: var(--accent);
+}
+#ptr.spin span {
+  animation: ptrspin 0.8s linear infinite;
+  border-color: var(--muted);
+  border-top-color: var(--accent);
+}
+@keyframes ptrspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- folding sections (XT.applyFolds) ---- */
+.foldable {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.card > h3.foldable,
+.section-title.foldable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.card > h3.foldable::after,
+.section-title.foldable::after {
+  content: '⌄';
+  font-size: 18px;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.foldable.is-folded::after {
+  transform: rotate(-90deg);
+}
+.card.folded > :not(h3) {
+  display: none;
+}
+.card.folded > h3 {
+  margin-bottom: 0;
+}
+.list.folded:not(:has(> .group-head)) {
+  display: none;
+}
+.list.folded > :not(.group-head) {
+  display: none;
+}
+.group-head.foldable > span:first-child::before {
+  content: '⌄';
+  display: inline-block;
+  width: 16px;
+}
+.group-head.is-folded > span:first-child::before {
+  content: '›';
 }

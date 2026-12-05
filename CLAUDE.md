@@ -32,6 +32,17 @@ taken and what's still open.
 - The Ask assistant (built early at Pravin's request) is quiet: no voice, no check-ins. Its tools never change
   records themselves: drafts open the form, edits are suggestions accepted one by one.
 
+## Lessons from Momentum (keep them for anything new)
+- Swipe an expense row left for Move and Void (Restore when voided), right for Copy (`js/gestures.js`,
+  `Logs.swipeRow`). Every swipe action is also in the expense's More section for the computer.
+- Anything that removes, voids, archives, moves or overwrites asks first (`XT.confirmBox`) and offers Undo in the
+  toast where it can. Records are voided or archived, never deleted, if anything uses them.
+- Safety net: a daily copy of every record on the device, and one before a restore or import (`js/safety.js`,
+  More › Backup & Restore); plus the downloadable backup and its 7-day reminder.
+- Clean screens: no underlined links, Title Case, 44 px targets; cards, groups and section titles fold away
+  (`XT.applyFolds`, remembered on the device).
+- Add a browser check for each new feature.
+
 ## How it's built
 - No build step: plain scripts in `js/`, loaded in the order at the bottom of `index.html`. Each adds one global
   object. The README has the file table and where to look by what's on screen.

@@ -64,6 +64,7 @@
       '</div>';
     h += '<p class="muted small" style="text-align:center">Xpense Trak · ' + esc(window.XT_VERSION || '') + '</p>';
     main.innerHTML = h;
+    XT.applyFolds(main);
     XT.onTap(main, '[data-go]', function (b) {
       go(b.dataset.go);
     });
@@ -185,9 +186,56 @@
         '</div></div>' +
         '<p class="muted small">Your records are also kept by Supabase, but a copy you hold yourself (e.g. in OneDrive) means you never depend on one company. Save the file somewhere outside this app. This app can’t back up on a schedule by itself; it reminds you when a backup is over 7 days old.</p>' +
         '<div class="btns"><button class="btn" id="bk-json">Back Up Records (JSON)</button><button class="btn primary" id="bk-zip">Full Backup With Files (ZIP)</button></div><p id="bk-msg" class="muted small" role="status"></p>' +
-        '<div class="section-title">Restore</div><p class="muted small">Choose a backup (JSON or ZIP). You see what it holds before anything changes. Ids, dates and file links are kept.</p><input type="file" id="bk-file" accept=".json,.zip,application/json,application/zip"><div id="bk-preview"></div>'
+        '<div class="section-title">Restore</div><p class="muted small">Choose a backup (JSON or ZIP). You see what it holds before anything changes. Ids, dates and file links are kept.</p><input type="file" id="bk-file" accept=".json,.zip,application/json,application/zip"><div id="bk-preview"></div>' +
+        '<div class="section-title">Copies on This Device</div><p class="muted small">Made automatically once a day and before any restore or import. Restoring one puts every record back as it was then; anything added since is kept.</p><div class="list" id="bk-snaps"><div class="empty">Loading…</div></div>'
     });
     var msg = XT.$('#bk-msg', p);
+    Safety.list().then(function (snaps) {
+      var el = XT.$('#bk-snaps', p);
+      if (!el) return;
+      el.innerHTML = snaps.length
+        ? snaps
+            .slice()
+            .reverse()
+            .map(function (s) {
+              return (
+                '<div class="row" style="cursor:default"><span class="main"><span class="t">' +
+                esc(new Date(s.at).toLocaleString('en-GB')) +
+                '</span><br><span class="s">' +
+                esc(s.reason) +
+                ' · ' +
+                s.records +
+                ' records</span></span><button class="btn" data-snap="' +
+                esc(s.id) +
+                '" data-at="' +
+                esc(s.at) +
+                '">Restore</button></div>'
+              );
+            })
+            .join('')
+        : '<div class="empty">None yet; the first is made today.</div>';
+    });
+    XT.onTap(p, '[data-snap]', function (b) {
+      XT.confirmBox({
+        title: 'Go Back to This Copy?',
+        text:
+          'Every record is put back as it was on ' +
+          esc(new Date(b.dataset.at).toLocaleString('en-GB')) +
+          '. Anything added since is kept, and a copy of now is made first.',
+        ok: 'Restore'
+      }).then(function (y) {
+        if (!y) return;
+        Safety.restore(b.dataset.snap)
+          .then(function (n) {
+            XT.toast('Restored ' + n + ' records.');
+            XT.closeAllPanels();
+            XT.go('#/logs');
+          })
+          .catch(function (e) {
+            XT.toast(e.message);
+          });
+      });
+    });
     function stamp(kind) {
       var s2 = Store.settings();
       s2.lastBackupAt = new Date().toISOString();
@@ -300,6 +348,7 @@
         ok: 'Restore'
       }).then(function (y) {
         if (!y) return;
+        Safety.snapshot('Before Restore');
         var n = Store.restore(obj, over);
         // put back any original file the cloud no longer has
         var docs = Store.all('documents');
@@ -729,6 +778,7 @@
           draw();
         });
       b.disabled = true;
+      Safety.snapshot('Before Import');
       commit(preview().ok, st.entityId, function (t) {
         XT.$('#im-msg', p).textContent = t;
       }).then(function (n) {

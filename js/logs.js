@@ -109,6 +109,7 @@
       '<div class="btns" style="margin-top:8px"><button class="btn primary big" id="new-exp">＋ New Expense</button></div>' +
       '<div class="btns" style="margin-top:8px"><button class="btn" id="new-log">＋ New Log</button><a class="btn" href="#/archive">View Archive ›</a></div>';
     main.innerHTML = h;
+    XT.applyFolds(main);
     XT.onTap(main, '[data-log],[data-sort],[data-review],[data-archive],#new-log,#new-exp', function (b) {
       if (b.dataset.log) return XT.go('#/log/' + b.dataset.log);
       if (b.dataset.sort) {
@@ -206,6 +207,7 @@
     });
     if (!logs.length) h += '<div class="empty">No archived logs' + (q || g ? ' match.' : ' yet.') + '</div>';
     main.innerHTML = h;
+    XT.applyFolds(main);
     XT.onTap(main, '[data-log],[data-g]', function (b) {
       if (b.dataset.log) return XT.go('#/log/' + b.dataset.log);
       renderArchive.g = b.dataset.g;
@@ -294,7 +296,7 @@
       '</div><input type="search" id="lg-q" placeholder="Search This Log" value="' +
       esc(q) +
       '" style="margin-bottom:12px">';
-    h += groupHtml(list, by);
+    h += groupHtml(list, by, !archived && !selecting);
     if (!list.length) h += '<div class="empty">' + (q ? 'Nothing matches.' : 'No expenses yet.') + '</div>';
     h += '<div class="section-title">Log Actions</div><div class="list">';
     h +=
@@ -309,11 +311,13 @@
     }
     h += '</div>';
     main.innerHTML = h;
+    XT.applyFolds(main);
     XT.onTap(
       main,
-      '[data-exp],[data-by],#log-new,[data-export],[data-restore],[data-select],[data-selcancel],[data-selmove],[data-edit],[data-archive]',
+      '[data-swipe],[data-exp],[data-by],#log-new,[data-export],[data-restore],[data-select],[data-selcancel],[data-selmove],[data-edit],[data-archive]',
       function (b) {
         var d = b.dataset;
+        if (d.swipe) return swipeAction(b);
         if (d.exp) {
           if (selecting) {
             var e = Store.get('expenses', d.exp);
@@ -366,7 +370,7 @@
     if (by === 'merchant') return e.merchantName || 'No Merchant';
     return e.date;
   }
-  function groupHtml(list, by) {
+  function groupHtml(list, by, swipe) {
     var groups = {};
     list.forEach(function (e) {
       (groups[groupKey(e, by)] = groups[groupKey(e, by)] || []).push(e);
@@ -386,12 +390,40 @@
           '</span><span class="num">' +
           Money.fmt(sub) +
           '</span></div>' +
-          items.map(expRow).join('') +
+          items.map(swipe ? swipeRow : expRow).join('') +
           '</div>'
         );
       })
       .join('');
   }
+  // An expense row you can swipe: right for Copy, left for Move and Void (Restore when voided). gestures.js
+  function swipeRow(e) {
+    var right =
+      e.status === 'void'
+        ? '<button data-swipe="restore" data-id="' + esc(e.id) + '" class="sa-ok">Restore</button>'
+        : '<button data-swipe="move" data-id="' +
+          esc(e.id) +
+          '" class="sa-move">Move</button><button data-swipe="void" data-id="' +
+          esc(e.id) +
+          '" class="sa-del">Void</button>';
+    return (
+      '<div class="swipe"><button class="swipe-left" data-swipe="copy" data-id="' +
+      esc(e.id) +
+      '">Copy</button><div class="swipe-acts">' +
+      right +
+      '</div><div class="swipe-row">' +
+      expRow(e) +
+      '</div></div>'
+    );
+  }
+  function swipeAction(b) {
+    var id = b.dataset.id;
+    if (b.dataset.swipe === 'copy') return Expense.open({copyOf: id});
+    if (b.dataset.swipe === 'move') return pickMove([id]);
+    if (b.dataset.swipe === 'void') return Expense.voidExpense(id);
+    if (b.dataset.swipe === 'restore') return Expense.restoreExpense(id);
+  }
+
   function expRow(e) {
     var title = e.description || e.merchantName || XT.nameOf('categories', e.categoryId, 'Expense');
     var sub = [
@@ -667,7 +699,12 @@
         typeof why === 'string' ? why : ''
       );
       if (after) after();
-      XT.toast('Moved to ' + dst.name + '.');
+      // Undo puts each back where it came from
+      XT.toast('Moved to ' + dst.name + '.', function () {
+        exps.forEach(function (e) {
+          moveNow([e.id], e.logId, 'Undo');
+        });
+      });
       XT.go('#/log/' + src.id);
     });
   }
