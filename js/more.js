@@ -747,7 +747,9 @@
         });
       if (t.id === 'im-files') {
         Array.prototype.forEach.call(t.files, function (f) {
+          // matched with or without the extension (the workbooks name receipts like Receipt_2026-05-01_30.09)
           st.files[f.name.toLowerCase()] = f;
+          st.files[f.name.toLowerCase().replace(/\.[^.]+$/, '')] = f;
         });
         if (st.rows) draw();
         return;

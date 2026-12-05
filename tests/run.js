@@ -862,6 +862,38 @@ t('import from an XpenseTracker CSV: logs by month, duplicates skipped, missing 
   eq(r.merchants, 2);
 });
 
+t(
+  'import screen: a workbook CSV with receipt names matches the photos picked, with or without the extension',
+  async ({page, h}) => {
+    await page.goto(url + '/#/more/import');
+    await page.waitForSelector('#im-csv');
+    const csv =
+      '﻿Date,Merchant,Description,Currency,Category,Payment,Receipt,Amount,VAT\n2026-05-01,The Foresters,Client Meal,GBP,Business Meal,MasterCard,Receipt_2026-05-01_30.09,30.09,5.02\n2026-05-06,Zafari,Personal Development,GBP,Other,MasterCard,,1092.00,\n';
+    await page.setInputFiles('#im-csv', {name: 'import.csv', mimeType: 'text/csv', buffer: Buffer.from(csv)});
+    await page.waitForSelector('#im-go');
+    await page.setInputFiles('#im-files', {name: 'Receipt_2026-05-01_30.09.jpeg', mimeType: 'image/png', buffer: PNG});
+    await page.waitForFunction(() => /Import 2 Expenses/.test(document.querySelector('#im-go').textContent));
+    const matched = await page.locator('table.t tr', {hasText: 'Receipts Matched'}).innerText();
+    ok(/\b1$/.test(matched.trim()), 'matched: ' + matched);
+    await page.click('#im-go');
+    await page.waitForFunction(() => Store.all('expenses').length === 2);
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => ({
+      withReceipt: Store.all('expenses').filter(e => e.docIds.length).length,
+      may: Store.get('logs', 'log-ent-amltd-2026-05').status,
+      vat: Store.all('expenses').find(e => e.grossMinor === 3009).vatMinor,
+      cat: XT.nameOf('categories', Store.all('expenses')[0].categoryId),
+      doc: Store.all('documents')[0].uploadState
+    }));
+    eq(r.withReceipt, 1);
+    eq(r.may, 'archived');
+    eq(r.vat, 502);
+    eq(r.cat, 'Business Meal', 'matched your category, not a new one');
+    eq(r.doc, 'verified');
+    eq(await page.evaluate(() => Store.all('categories').filter(c => c.name === 'Business Meal').length), 1);
+  }
+);
+
 t('VAT rate change adds a dated version and keeps the old one', async ({page}) => {
   const r = await page.evaluate(() => {
     const c = Store.get('vatcodes', 'vat-S');
