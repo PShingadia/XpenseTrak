@@ -58,8 +58,10 @@
         return b.total - a.total;
       });
   }
-  function bars(rows, drillKind, max) {
+  // Ranked rows: name and amount on one line, a thin share bar with its % beneath. Tap to see those expenses.
+  function bars(rows, drillKind, max, total) {
     var top = rows.slice(0, max || 8);
+    if (!top.length) return '<div class="empty">No spending in this selection.</div>';
     var hi = Math.max.apply(
       null,
       top
@@ -68,32 +70,115 @@
         })
         .concat([1])
     );
-    if (!top.length) return '<div class="empty">No spending in this selection.</div>';
+    var sum =
+      total ||
+      rows.reduce(function (s, r) {
+        return s + r.total;
+      }, 0);
     return (
-      '<div class="bars">' +
+      '<div class="ranks">' +
       top
         .map(function (r) {
           var on = st.drill && st.drill.kind === drillKind && st.drill.key === r.key;
+          var pct = sum ? Math.round((r.total / sum) * 100) : 0;
           return (
-            '<button class="bar-row' +
+            '<button class="rank' +
             (on ? ' on' : '') +
             '" data-drill="' +
             drillKind +
             '" data-key="' +
             esc(r.key) +
-            '"><span class="lab">' +
+            '"><span class="rank-top"><span class="lab">' +
             esc(r.label) +
-            '</span><span class="track"><span class="fill" style="width:' +
-            Math.max(2, (Math.abs(r.total) / hi) * 100).toFixed(1) +
-            '%"></span></span><span class="amt">' +
+            '</span><span class="amt">' +
             Money.fmt(r.total) +
-            '</span></button>'
+            '</span></span><span class="rank-sub"><span class="track"><span class="fill" style="width:' +
+            Math.max(1.5, (Math.abs(r.total) / hi) * 100).toFixed(1) +
+            '%"></span></span><span class="pct">' +
+            r.n +
+            ' · ' +
+            pct +
+            '%</span></span></button>'
           );
         })
         .join('') +
+      (rows.length > top.length
+        ? '<p class="muted small" style="margin:6px 0 0">and ' + (rows.length - top.length) + ' more</p>'
+        : '') +
       '</div>'
     );
   }
+  // Monthly columns (one series, so no legend); the chosen month is highlighted; tap a month to look at it
+  function trendSvg(months, values, selected) {
+    var W = 360,
+      H = 170,
+      top = 18,
+      base = 140,
+      n = months.length,
+      gap = 6;
+    var hi = Math.max.apply(null, values.map(Math.abs).concat([1]));
+    var step = (W - 8) / n,
+      bw = step - gap;
+    var g = '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '" class="ax"/>';
+    [0.5, 1].forEach(function (f) {
+      var y = base - (base - top) * f;
+      g += '<line x1="0" y1="' + y + '" x2="' + W + '" y2="' + y + '" class="grid"/>';
+    });
+    months.forEach(function (m, i) {
+      var v = Math.max(0, values[i]);
+      var h = Math.max(v ? 3 : 0, ((base - top) * v) / hi);
+      var x = 4 + i * step + gap / 2;
+      var on = m === selected;
+      g +=
+        '<g class="col' +
+        (on ? ' on' : '') +
+        '" data-month="' +
+        m +
+        '"><title>' +
+        esc(Money.monthLabel(m) + ': ' + Money.fmt(values[i])) +
+        '</title><rect x="' +
+        (x - gap / 2) +
+        '" y="0" width="' +
+        step +
+        '" height="' +
+        H +
+        '" fill="transparent"/>' +
+        (h
+          ? '<path d="M' +
+            x +
+            ' ' +
+            base +
+            ' V' +
+            (base - h + 4) +
+            ' q0 -4 4 -4 h' +
+            (bw - 8) +
+            ' q4 0 4 4 V' +
+            base +
+            ' Z" class="bar"/>'
+          : '') +
+        '<text x="' +
+        (x + bw / 2) +
+        '" y="' +
+        (base + 16) +
+        '" text-anchor="middle" class="lbl">' +
+        Money.MON[+m.slice(5, 7) - 1].charAt(0) +
+        '</text>' +
+        (on && v
+          ? '<text x="' +
+            (x + bw / 2) +
+            '" y="' +
+            (base - h - 6) +
+            '" text-anchor="middle" class="val">' +
+            esc(Money.fmt(values[i]).replace(/\.\d\d$/, '')) +
+            '</text>'
+          : '') +
+        '</g>';
+    });
+    return (
+      '<svg class="trend" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Spend by month">' + g + '</svg>'
+    );
+  }
+
   function opts(col, sel) {
     return (
       '<option value="">All</option>' +
@@ -112,7 +197,6 @@
     if (d.kind === 'cat') return (e.categoryId || 'none') === d.key;
     if (d.kind === 'mer') return (e.merchantId || e.merchantName || 'none') === d.key;
     if (d.kind === 'pay') return (e.paymentId || 'none') === d.key;
-    if (d.kind === 'dow') return String(new Date(e.date + 'T12:00').getDay()) === d.key;
     if (d.kind === 'dq') return dq(e, d.key);
     return true;
   }
@@ -132,9 +216,11 @@
     var pr = prevRange(f);
     var prev = Money.totals(Exports.select(Object.assign({}, f, {from: pr[0], to: pr[1]})));
     var change = Money.pctChange(t.gross, prev.gross);
+    var counted = t.count - t.fxMissing;
+    var manyBiz = XT.active('entities').length > 1;
     var h =
       '<div class="head"><div style="flex:1"><div class="eyebrow">Xpense Trak</div><h1>Analytics</h1></div></div>';
-    // controls
+    // period and filters
     h +=
       '<div class="chips">' +
       [
@@ -168,14 +254,17 @@
       return f[k];
     }).length;
     h +=
-      '<details class="card"' +
+      '<details class="card filters"' +
       (nf ? ' open' : '') +
-      '><summary style="min-height:30px;cursor:pointer"><b>Filters</b>' +
-      (nf ? ' <span class="badge ok">' + nf + '</span>' : '') +
-      '</summary><div class="grid2" style="margin-top:10px">' +
-      '<label class="field"><span>Entity</span><select data-f="entityId">' +
-      opts('entities', f.entityId) +
-      '</select></label><label class="field"><span>Category</span><select data-f="categoryId">' +
+      '><summary><b>Filters</b>' +
+      (nf ? ' <span class="badge ok">' + nf + ' On</span>' : '') +
+      '</summary><div class="grid2" style="margin-top:12px">' +
+      (manyBiz
+        ? '<label class="field"><span>Business</span><select data-f="entityId">' +
+          opts('entities', f.entityId) +
+          '</select></label>'
+        : '') +
+      '<label class="field"><span>Category</span><select data-f="categoryId">' +
       opts('categories', f.categoryId) +
       '</select></label><label class="field"><span>Merchant</span><select data-f="merchantId">' +
       opts('merchants', f.merchantId) +
@@ -183,39 +272,38 @@
       opts('payments', f.paymentId) +
       '</select></label><label class="field"><span>Client / Project</span><select data-f="clientId">' +
       opts('clients', f.clientId) +
-      '</select></label></div><button class="btn wide" data-reset="1">Reset Filters</button></details>';
+      '</select></label></div>' +
+      (nf ? '<button class="btn wide" data-reset="1">Clear Filters</button>' : '') +
+      '</details>';
+    // headline
+    var delta =
+      change === null
+        ? '<span class="delta">No spending in the previous period</span>'
+        : '<span class="delta ' +
+          (change > 0 ? 'up' : 'down') +
+          '">' +
+          (change > 0 ? '▲ ' : '▼ ') +
+          Math.abs(change).toFixed(0) +
+          '%</span> <span class="muted small">vs ' +
+          Money.fmt(prev.gross) +
+          ' the period before</span>';
     h +=
-      '<p class="muted small">' +
-      esc(Money.ukDate(f.from) + ' – ' + Money.ukDate(f.to)) +
-      ' · by transaction date · confirmed expenses, refunds netted off, archived logs included</p>';
-    // KPIs
-    function kpi(k, v, d) {
-      return (
-        '<div class="kpi"><div class="k">' +
-        k +
-        '</div><div class="v">' +
-        v +
-        '</div>' +
-        (d ? '<div class="d">' + d + '</div>' : '') +
-        '</div>'
-      );
-    }
-    h +=
-      '<div class="kpis">' +
-      kpi(
-        'Spend',
-        Money.fmt(t.gross),
-        change === null
-          ? 'No spend in the previous period'
-          : (change >= 0 ? '▲ ' : '▼ ') + Math.abs(change).toFixed(0) + '% vs previous ' + days(f.from, f.to) + ' days'
-      ) +
-      kpi('Transactions', t.count, t.refunds ? 'Refunds ' + Money.fmt(t.refunds) : '') +
-      kpi('Average Expense', t.count - t.fxMissing ? Money.fmt(Math.round(t.gross / (t.count - t.fxMissing))) : '—') +
-      kpi('VAT Recorded', Money.fmt(t.vat), t.unknownVat ? t.unknownVat + ' with unknown VAT' : '') +
-      kpi('Recoverable VAT', Money.fmt(t.recoverable)) +
-      kpi('Previous Period', Money.fmt(prev.gross), Money.ukDate(pr[0]) + ' – ' + Money.ukDate(pr[1])) +
-      '</div>';
-    // monthly trend: 12 months to the end of the range, same filters
+      '<div class="card hero"><div class="k">Spend · ' +
+      esc(Money.periodLabel(f.from, f.to)) +
+      '</div><div class="total-hero">' +
+      Money.fmt(t.gross) +
+      '</div><div>' +
+      delta +
+      '</div><div class="stats"><div><span class="k">Expenses</span><b>' +
+      t.count +
+      '</b></div><div><span class="k">Average</span><b>' +
+      (counted ? Money.fmt(Math.round(t.gross / counted)) : '—') +
+      '</b></div><div><span class="k">VAT</span><b>' +
+      Money.fmt(t.vat) +
+      '</b></div><div><span class="k">Reclaimable</span><b>' +
+      Money.fmt(t.recoverable) +
+      '</b></div></div></div>';
+    // monthly trend: 12 months to the end of the period, same filters
     var months = [];
     for (var i = 11; i >= 0; i--) months.push(Money.addMonths(f.to, -i));
     var trendAll = Exports.select(Object.assign({}, f, {from: months[0], to: Money.monthEnd(months[11])}));
@@ -226,31 +314,16 @@
         })
       ).gross;
     });
-    var mhi = Math.max.apply(null, mt.map(Math.abs).concat([1]));
+    var sel = f.from.slice(8) === '01' && f.to === Money.monthEnd(f.from) ? f.from : null;
     h +=
-      '<div class="card"><h3>Monthly Trend</h3><div class="cols">' +
-      months
-        .map(function (m, j) {
-          var on = f.from === m && f.to === Money.monthEnd(m);
-          return (
-            '<button class="col' +
-            (on ? ' on' : '') +
-            '" data-month="' +
-            m +
-            '" title="' +
-            esc(Money.monthLabel(m) + ': ' + Money.fmt(mt[j])) +
-            '"><span class="c" style="height:' +
-            ((Math.max(0, mt[j]) / mhi) * 100).toFixed(1) +
-            '%"></span><span class="l">' +
-            Money.MON[+m.slice(5, 7) - 1][0] +
-            '</span></button>'
-          );
-        })
-        .join('') +
-      '</div><p class="muted small" style="margin:6px 0 0">Tap a month to look at it.</p></div>';
+      '<div class="card"><h3>Monthly Spend</h3>' +
+      trendSvg(months, mt, sel) +
+      '<p class="muted small" style="margin:4px 0 0">' +
+      esc(Money.monthLabel(months[0]) + ' – ' + Money.monthLabel(months[11])) +
+      '. Tap a month to look at it.</p></div>';
     // breakdowns
     h +=
-      '<div class="card"><h3>By Category</h3>' +
+      '<div class="card"><h3>Categories</h3>' +
       bars(
         groupBy(
           list,
@@ -258,11 +331,12 @@
             return e.categoryId || 'none';
           },
           function (k) {
-            return k === 'none' ? 'Uncategorised' : XT.catIcon(k) + ' ' + XT.nameOf('categories', k, '?');
+            return k === 'none' ? 'Uncategorised' : XT.nameOf('categories', k, '?');
           }
         ),
         'cat',
-        12
+        10,
+        t.gross
       ) +
       '</div>';
     h +=
@@ -278,165 +352,104 @@
           }
         ),
         'mer',
-        8
+        8,
+        t.gross
       ) +
       '</div>';
-    h +=
-      '<div class="card"><h3>Payment Methods</h3>' +
-      bars(
-        groupBy(
-          list,
-          function (e) {
-            return e.paymentId || 'none';
-          },
-          function (k) {
-            return k === 'none' ? 'Not Set' : XT.nameOf('payments', k, '?');
-          }
-        ),
-        'pay'
-      ) +
-      '</div>';
-    var dows = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    var byDow = groupBy(
+    var pays = groupBy(
       list,
       function (e) {
-        return String(new Date(e.date + 'T12:00').getDay());
+        return e.paymentId || 'none';
       },
       function (k) {
-        return dows[+k];
+        return k === 'none' ? 'Not Set' : XT.nameOf('payments', k, '?');
       }
-    ).sort(function (a, b) {
-      return ((+a.key + 6) % 7) - ((+b.key + 6) % 7);
-    });
-    h += '<div class="card"><h3>By Day of Week</h3>' + bars(byDow, 'dow', 7) + '</div>';
-    // VAT views
+    );
+    if (pays.length > 1) h += '<div class="card"><h3>Payment Methods</h3>' + bars(pays, 'pay', 6, t.gross) + '</div>';
+    // VAT by rate, as rows (no wide tables)
     var rates = {};
     list.forEach(function (e) {
       (e.allocations || []).forEach(function (a) {
         var c = XT.get('vatcodes', a.codeId) || {};
         var k =
           (c.name || '?') + (a.rateBp !== null && a.rateBp !== undefined && c.rated ? ' ' + a.rateBp / 100 + '%' : '');
-        var r = (rates[k] = rates[k] || {net: 0, vat: 0, gross: 0, rec: 0, unknown: 0});
         var fx = function (v) {
           return v === null || v === undefined ? null : Money.toBase(v, e.currency, e.fxRate);
         };
         if (fx(a.grossMinor) === null) return;
+        var r = (rates[k] = rates[k] || {net: 0, vat: 0, gross: 0, rec: 0, n: 0});
+        r.n++;
         r.gross += fx(a.grossMinor);
-        if (a.vatMinor === null || a.vatMinor === undefined) r.unknown++;
-        else {
-          r.vat += fx(a.vatMinor);
-          r.net += fx(a.netMinor) || 0;
-          r.rec += fx(a.recoverableMinor) || 0;
-        }
+        r.vat += fx(a.vatMinor) || 0;
+        r.net += fx(a.netMinor) || 0;
+        r.rec += fx(a.recoverableMinor) || 0;
       });
     });
-    var noAlloc = list.filter(function (e) {
-      return !(e.allocations || []).length;
-    });
     h +=
-      '<div class="card"><h3>VAT by Rate</h3><table class="t"><tr><th>Rate</th><th>Net</th><th>VAT</th><th>Gross</th><th>Recoverable</th></tr>' +
+      '<div class="card"><h3>VAT</h3><div class="vat-rows">' +
       Object.keys(rates)
-        .sort()
+        .sort(function (a, b) {
+          return rates[b].gross - rates[a].gross;
+        })
         .map(function (k) {
           var r = rates[k];
           return (
-            '<tr><td>' +
+            '<div class="vat-row"><div class="rank-top"><span>' +
             esc(k) +
-            (r.unknown ? ' <span class="badge warn">' + r.unknown + ' unknown</span>' : '') +
-            '</td><td>' +
-            Money.fmt(r.net) +
-            '</td><td>' +
+            '</span><b>' +
             Money.fmt(r.vat) +
-            '</td><td>' +
+            '</b></div><div class="muted small">' +
+            r.n +
+            ' expense' +
+            (r.n === 1 ? '' : 's') +
+            ' · Net ' +
+            Money.fmt(r.net) +
+            ' · Gross ' +
             Money.fmt(r.gross) +
-            '</td><td>' +
-            Money.fmt(r.rec) +
-            '</td></tr>'
+            '</div></div>'
           );
         })
         .join('') +
-      (noAlloc.length
-        ? '<tr><td>Not Set (Unknown)</td><td>—</td><td>—</td><td>' +
-          Money.fmt(Money.totals(noAlloc).gross) +
-          '</td><td>—</td></tr>'
-        : '') +
-      '</table>';
-    var byEnt = groupBy(
-      list,
-      function (e) {
-        return e.entityId;
-      },
-      function (k) {
-        return XT.nameOf('entities', k, '?');
-      }
-    );
-    h +=
-      '<table class="t" style="margin-top:10px"><tr><th>Entity</th><th>Gross</th><th>VAT</th><th>Recoverable</th></tr>' +
-      byEnt
-        .map(function (g) {
-          var tt = Money.totals(
-            list.filter(function (e) {
-              return e.entityId === g.key;
-            })
-          );
-          return (
-            '<tr><td>' +
-            esc(g.label) +
-            '</td><td>' +
-            Money.fmt(tt.gross) +
-            '</td><td>' +
-            Money.fmt(tt.vat) +
-            '</td><td>' +
-            Money.fmt(tt.recoverable) +
-            '</td></tr>'
-          );
-        })
-        .join('') +
-      '</table></div>';
+      '<div class="vat-row total"><div class="rank-top"><span>Reclaimable VAT</span><b>' +
+      Money.fmt(t.recoverable) +
+      '</b></div></div></div></div>';
     // data quality
-    var q = {
-      evidence: list.filter(function (e) {
-        return dq(e, 'evidence');
-      }).length,
-      fx: t.fxMissing,
-      uncat: t.uncategorised,
-      vat: list.filter(function (e) {
-        return dq(e, 'vat');
-      }).length
-    };
-    h +=
-      '<div class="card"><h3>Data Quality</h3><div class="bars">' +
+    var q = [
       [
-        ['evidence', 'Missing Evidence', q.evidence],
-        ['fx', 'Unresolved Currency', q.fx],
-        ['uncat', 'Uncategorised', q.uncat],
-        ['vat', 'Unknown VAT', q.vat]
-      ]
+        'evidence',
+        'No Receipt Attached',
+        list.filter(function (e) {
+          return dq(e, 'evidence');
+        }).length
+      ],
+      ['uncat', 'Uncategorised', t.uncategorised],
+      [
+        'vat',
+        'Unknown VAT',
+        list.filter(function (e) {
+          return dq(e, 'vat');
+        }).length
+      ],
+      ['fx', 'No Exchange Rate', t.fxMissing]
+    ];
+    h +=
+      '<div class="card"><h3>Checks</h3><div class="ranks">' +
+      q
         .map(function (x) {
           return (
-            '<button class="bar-row' +
+            '<button class="rank check' +
             (st.drill && st.drill.kind === 'dq' && st.drill.key === x[0] ? ' on' : '') +
             '" data-drill="dq" data-key="' +
             x[0] +
-            '"><span class="lab">' +
+            '"><span class="rank-top"><span class="lab">' +
             x[1] +
-            '</span><span></span><span class="amt">' +
-            (x[2] ? '<span class="badge warn">' + x[2] + '</span>' : '0') +
+            '</span>' +
+            (x[2] ? '<span class="badge warn">' + x[2] + '</span>' : '<span class="badge ok">None</span>') +
             '</span></button>'
           );
         })
         .join('') +
-      '</div>' +
-      (t.fxMissing
-        ? '<p class="small muted">Left out of GBP totals until a rate is added: ' +
-          t.fxMissingItems
-            .map(function (x) {
-              return esc(Money.fmt(x.grossMinor, x.currency));
-            })
-            .join(', ') +
-          '</p>'
-        : '') +
-      '</div>';
+      '</div></div>';
     // drill-through
     var rows = list.filter(drillFilter).sort(function (a, b) {
       return b.date.localeCompare(a.date);
@@ -444,16 +457,16 @@
     var dt = Money.totals(rows);
     h +=
       '<div class="section-title">' +
-      (st.drill ? 'Selected: ' + esc(st.drill.label) : 'Transactions') +
+      (st.drill ? esc(st.drill.label) : 'Expenses') +
       ' · ' +
       rows.length +
       ' · ' +
       Money.fmt(dt.gross) +
       '</div>';
-    if (st.drill || st.showAll || rows.length <= 15) {
+    if (st.drill || st.showAll || rows.length <= 10) {
       h += '<div class="list">' + rows.map(Logs.expRow).join('') + '</div>';
       if (!rows.length) h += '<div class="empty">Nothing here.</div>';
-    } else h += '<button class="btn wide" data-showall="1">Show All ' + rows.length + ' Transactions</button>';
+    } else h += '<button class="btn wide" data-showall="1">Show All ' + rows.length + ' Expenses</button>';
     h +=
       '<div class="btns" style="margin-top:10px">' +
       (st.drill ? '<button class="btn" data-clear="1">Clear Selection</button>' : '') +

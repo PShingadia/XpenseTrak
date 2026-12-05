@@ -343,12 +343,17 @@
     h += '<div class="list form-rows">' + row('log', 'Log', log ? shortLog(log) : 'Choose a Log', !!log) + '</div>';
     if (!ro)
       h +=
-        '<button class="btn scan-btn" id="x-scan" type="button">📷 Scan Receipt or Invoice</button>' +
+        '<button class="btn scan-btn" id="x-scan" type="button">' +
+        XT.icon('camera') +
+        ' Scan Receipt or Invoice</button>' +
         '<input type="file" id="x-cam" accept="image/*" capture="environment" hidden>' +
         '<input type="file" id="x-lib" accept="image/*" multiple hidden>' +
         '<input type="file" id="x-file" accept="image/*,application/pdf,.heic,.pdf" multiple hidden>';
     if (f.docs.length && !ro)
-      h += '<button class="btn wide" id="x-read" type="button" style="margin:-4px 0 12px">✨ Read With Claude</button>';
+      h +=
+        '<button class="btn wide" id="x-read" type="button" style="margin:-4px 0 12px">' +
+        XT.icon('spark') +
+        ' Read With Claude</button>';
     h += '<div class="list form-rows">';
     h += row('date', 'Date', '', true, {
       req: true,
@@ -674,9 +679,9 @@
     XT.actionSheet(
       'Add Receipt or Invoice',
       [
-        {label: '📷 Take Photo', value: 'x-cam'},
-        {label: '🖼️ Photo Library', value: 'x-lib'},
-        {label: '📄 Saved or Emailed File', value: 'x-file'}
+        {label: 'Take Photo', value: 'x-cam', icon: 'camera'},
+        {label: 'Photo Library', value: 'x-lib', icon: 'image'},
+        {label: 'Saved or Emailed File', value: 'x-file', icon: 'file'}
       ],
       'Emailed receipt? In Mail, tap the attachment, then Share › Save to Files, and choose it here.'
     ).then(function (id) {

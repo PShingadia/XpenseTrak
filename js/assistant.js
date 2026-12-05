@@ -503,11 +503,80 @@
   }
 
   // ---- the screen ----
+  // a markdown table -> a real table (numbers right-aligned)
+  function tableHtml(rows) {
+    var cells = rows
+      .filter(function (r) {
+        return !/^\s*\|?\s*:?-{2,}/.test(r);
+      })
+      .map(function (r) {
+        return r
+          .replace(/^\s*\|/, '')
+          .replace(/\|\s*$/, '')
+          .split('|')
+          .map(function (c) {
+            return c.trim();
+          });
+      });
+    var num = function (c) {
+      return /^[−\-–]?[£$€]?[\d,.]+%?$/.test(c.replace(/<\/?b>/g, ''));
+    };
+    return (
+      '<div class="tbl-wrap"><table class="ask-t">' +
+      cells
+        .map(function (r, i) {
+          var tag = i ? 'td' : 'th';
+          return (
+            '<tr>' +
+            r
+              .map(function (c) {
+                return (
+                  '<' +
+                  tag +
+                  (num(c) ? ' class="n"' : '') +
+                  '>' +
+                  c.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') +
+                  '</' +
+                  tag +
+                  '>'
+                );
+              })
+              .join('') +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '</table></div>'
+    );
+  }
   function md(t) {
-    var lines = esc(t).split('\n'),
-      out = '',
+    // pull tables out first
+    var src = esc(t).split('\n'),
+      lines = [],
+      tbl = [];
+    src.forEach(function (l) {
+      if (/^\s*\|.*\|\s*$/.test(l)) return tbl.push(l);
+      if (tbl.length) {
+        lines.push('\u0000' + tableHtml(tbl));
+        tbl = [];
+      }
+      lines.push(l);
+    });
+    if (tbl.length) lines.push('\u0000' + tableHtml(tbl));
+    return mdLines(lines);
+  }
+  function mdLines(lines) {
+    var out = '',
       inList = false;
     lines.forEach(function (l) {
+      if (l.charAt(0) === '\u0000') {
+        if (inList) {
+          out += '</ul>';
+          inList = false;
+        }
+        out += l.slice(1);
+        return;
+      }
       var b = l.match(/^\s*[-•*]\s+(.*)/);
       if (b && !inList) {
         out += '<ul>';
@@ -525,7 +594,7 @@
   function cardHtml(c, i) {
     if (c.type === 'draft')
       return (
-        '<div class="card ask-card"><b>📝 Ready to Check</b><p class="small muted">' +
+        '<div class="card ask-card"><b>Ready to Check</b><p class="small muted">' +
         esc(c.text) +
         '</p><button class="btn" data-reopen="' +
         i +
@@ -597,12 +666,6 @@
     }
     return '';
   }
-  var SUGGEST = [
-    'Log a Receipt',
-    'What Did I Spend This Month?',
-    'Expenses Without Receipts',
-    'VAT to Reclaim This Quarter'
-  ];
 
   function render(view) {
     Ask.view = view;
@@ -617,16 +680,20 @@
       '</div><div class="ask-log">';
     if (!Ask.items.length)
       h +=
-        '<p class="muted">Ask for something to be done: log a receipt (attach a photo), total up spending, find expenses, tidy categories or prepare an export. Nothing is saved or changed until you confirm.</p><div class="chips" style="flex-wrap:wrap">' +
-        SUGGEST.map(function (t) {
-          return '<button class="chip" data-sug="' + esc(t) + '">' + esc(t) + '</button>';
-        }).join('') +
-        '</div>';
+        '<p class="muted ask-intro">Ask a question or say what to do: “What did I spend on client meals this year?”, “Log this receipt for MoD” (with a photo), “Which expenses have no receipt?”. Nothing is saved or changed until you confirm.</p>';
     Ask.items.forEach(function (it, i) {
       if (it.role === 'user')
         h +=
           '<div class="bubble me">' +
-          (it.photos ? '<div class="small">📷 ' + it.photos + ' photo' + (it.photos === 1 ? '' : 's') + '</div>' : '') +
+          (it.photos
+            ? '<div class="small">' +
+              XT.icon('camera') +
+              ' ' +
+              it.photos +
+              ' photo' +
+              (it.photos === 1 ? '' : 's') +
+              '</div>'
+            : '') +
           esc(it.text) +
           '</div>';
       else if (it.role === 'assistant') h += '<div class="bubble ai">' + md(it.text) + '</div>';
@@ -637,14 +704,18 @@
     h +=
       '</div><div class="composer">' +
       (Ask.photos.length
-        ? '<div class="small" style="width:100%">📷 ' +
+        ? '<div class="small" style="width:100%">' +
+          XT.icon('camera') +
+          ' ' +
           Ask.photos.length +
           ' photo' +
           (Ask.photos.length === 1 ? '' : 's') +
           ' attached <button class="btn ghost" data-unphoto="1">Remove</button></div>'
         : '') +
-      '<button class="icon-btn" data-photo="1" aria-label="Attach Receipt">📷</button><input type="file" id="ask-file" accept="image/*,application/pdf" multiple hidden>' +
-      '<textarea id="ask-text" rows="1" placeholder="Ask or Tell Me What to Do" enterkeyhint="send"></textarea>' +
+      '<button class="icon-btn" data-photo="1" aria-label="Attach Receipt">' +
+      XT.icon('camera') +
+      '</button><input type="file" id="ask-file" accept="image/*,application/pdf" multiple hidden>' +
+      '<textarea id="ask-text" rows="3" placeholder="Ask or Tell Me What to Do" enterkeyhint="send"></textarea>' +
       '<button class="btn primary" data-send="1"' +
       (Ask.busy ? ' disabled' : '') +
       '>Send</button></div>';
@@ -661,7 +732,7 @@
     view._wired = true;
     XT.onTap(
       view,
-      '[data-send],[data-sug],[data-photo],[data-unphoto],[data-clear],[data-reopen],[data-ch],[data-chall],[data-exp]',
+      '[data-send],[data-photo],[data-unphoto],[data-clear],[data-reopen],[data-ch],[data-chall],[data-exp]',
       function (b) {
         var d = b.dataset;
         if (d.exp) return Expense.open({id: d.exp});
@@ -670,10 +741,6 @@
           var t = ta.value;
           ta.value = '';
           return send(t);
-        }
-        if (d.sug) {
-          if (d.sug === 'Log a Receipt') return XT.$('#ask-file', view).click();
-          return send(d.sug);
         }
         if (d.photo) return XT.$('#ask-file', view).click();
         if (d.unphoto) {

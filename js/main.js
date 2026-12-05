@@ -4,7 +4,7 @@
    (/documents/<id>, turned into ?doc=<id> by 404.html). */
 (function () {
   'use strict';
-  window.XT_VERSION = 'v12';
+  window.XT_VERSION = 'v13';
   var $ = XT.$;
   var renderTimer = null;
 
@@ -172,6 +172,9 @@
   }
 
   // ---- boot ----
+  XT.$$('[data-icon]').forEach(function (el) {
+    el.innerHTML = XT.icon(el.dataset.icon);
+  });
   window.addEventListener('hashchange', function () {
     if (Store.user) route();
   });

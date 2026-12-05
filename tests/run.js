@@ -185,6 +185,9 @@ t('first launch: Current Logs shows this month’s logs only, seeded lists', asy
     };
   });
   eq(JSON.stringify(r), JSON.stringify({ent: true, log: 'archived', exp: 'void', made: 0}));
+  await page.goto(url + '/#/archive');
+  await page.waitForSelector('.head');
+  eq(await page.locator('.logcard', {hasText: 'Personal'}).count(), 0, 'Personal not in the archive');
   eq(await page.evaluate(() => Store.all('vatcodes').length), 7);
   ok((await page.evaluate(() => Store.all('categories').length)) >= 10);
   await shot(page, '01-current-logs');
@@ -227,9 +230,9 @@ t('AT-03 + VAT-04: £120 (20%) + £30 − £10 refund = £140 on the log, CSV an
   await shot(page, '06-export');
   await h.panelBack();
   await page.goto(url + '/#/analytics');
-  await page.waitForSelector('.kpi');
+  await page.waitForSelector('.hero');
   await page.click('[data-preset="month"]');
-  eq(await page.locator('.kpi .v').first().innerText(), '£140.00', 'analytics spend');
+  eq(await page.locator('.hero .total-hero').innerText(), '£140.00', 'analytics spend');
   await shot(page, '07-analytics');
 });
 
@@ -629,6 +632,15 @@ t(
             return {content: [{type: 'text', text: 'You spent **' + out.totals_gbp.gross + '** in December.'}]};
           return {content: [{type: 'text', text: 'Done.'}]};
         }
+        if (/table/i.test(text))
+          return {
+            content: [
+              {
+                type: 'text',
+                text: 'By month:\n| Month | Gross |\n|---|---|\n| Jan | £1,107.44 |\n| Feb | £422.49 |\n**Total:** £1,529.93'
+              }
+            ]
+          };
         if (/log this/i.test(text))
           return {
             content: [
@@ -679,6 +691,10 @@ t(
       ),
       'lists in context'
     );
+    await page.fill('#ask-text', 'Show a table');
+    await page.click('[data-send]');
+    await page.waitForSelector('.ask-t');
+    eq(await page.locator('.ask-t td.n').first().innerText(), '£1,107.44', 'a real table, numbers right-aligned');
     await shot(page, '12-ask');
     // photo + "log this" -> New Expense filled in, with the photo, for checking
     await page.setInputFiles('#ask-file', {name: 'fuel.png', mimeType: 'image/png', buffer: PNG});

@@ -61,7 +61,9 @@
     var h =
       '<div class="head"><div style="flex:1"><div class="eyebrow">Xpense Trak</div><h1>Current Logs</h1></div>' +
       syncPill() +
-      '<a class="icon-btn" href="#/more/settings" aria-label="Settings" style="display:grid;place-items:center;text-decoration:none">⚙️</a></div>';
+      '<a class="icon-btn" href="#/more/settings" aria-label="Settings" style="display:grid;place-items:center">' +
+      XT.icon('gear') +
+      '</a></div>';
     h += statusBanners();
     XT.closable().forEach(function (l) {
       h +=
@@ -170,6 +172,7 @@
       .filter(function (l) {
         return (
           l.status === 'archived' &&
+          !(XT.get('entities', l.entityId) || {}).archived && // not a business you've stopped using (e.g. Personal)
           (!q || (l.name + ' ' + Money.periodLabel(l.start, l.end)).toLowerCase().indexOf(q) >= 0)
         );
       })
