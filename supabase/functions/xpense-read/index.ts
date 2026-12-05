@@ -1,7 +1,11 @@
-// Xpense Trak: "Read With Claude" (Supabase Edge Function "xpense-read"). Spec CAP-02 / CAP-03.
-// Reads a receipt or invoice (up to 4 images, or a PDF) and returns its details as strict JSON. Unknown values are
-// null (never guessed); each key field has a confidence and the text it was read from. The app checks the
-// arithmetic again and you confirm everything before it is saved. Nothing here is stored or logged.
+// Xpense Trak's Claude function (Supabase Edge Function "xpense-read"). Two jobs:
+//  - mode "read" (default), Read With Claude (spec CAP-02 / CAP-03): reads a receipt or invoice (up to 4 images,
+//    or a PDF) and returns its details as strict JSON. Unknown values are null (never guessed); each key field has
+//    a confidence and the text it was read from. The app checks the arithmetic again; you confirm before saving.
+//  - mode "ask", the Ask tab's assistant: one step of a conversation. Claude answers or asks the app to run one of
+//    the tools below. The app runs them on your device (queries over your own records, or opening a form or a
+//    suggestion for you to confirm) and sends the result back. Nothing is ever changed here.
+// Nothing is stored or logged by this function.
 //
 // Deploy: Supabase > Edge Functions > Deploy a new function > name it xpense-read > paste this file > Deploy.
 // Uses the same secret as the coach function: ANTHROPIC_API_KEY. Optional secret XPENSE_MODEL (default
@@ -126,23 +130,19 @@ export function clean(raw: Record<string, unknown>) {
       subtotal: n(raw.subtotal),
       discount: n(raw.discount),
       total: n(raw.total),
-      vat: (Array.isArray(raw.vat) ? raw.vat : [])
-        .slice(0, 6)
-        .map((v: Record<string, unknown>) => ({
-          ratePercent: n(v.ratePercent),
-          net: n(v.net),
-          vat: n(v.vat),
-          gross: n(v.gross)
-        })),
+      vat: (Array.isArray(raw.vat) ? raw.vat : []).slice(0, 6).map((v: Record<string, unknown>) => ({
+        ratePercent: n(v.ratePercent),
+        net: n(v.net),
+        vat: n(v.vat),
+        gross: n(v.gross)
+      })),
       paymentHint: s(raw.paymentHint, 40),
-      lines: (Array.isArray(raw.lines) ? raw.lines : [])
-        .slice(0, 60)
-        .map((l: Record<string, unknown>) => ({
-          description: s(l.description, 120),
-          quantity: n(l.quantity),
-          unitPrice: n(l.unitPrice),
-          total: n(l.total)
-        }))
+      lines: (Array.isArray(raw.lines) ? raw.lines : []).slice(0, 60).map((l: Record<string, unknown>) => ({
+        description: s(l.description, 120),
+        quantity: n(l.quantity),
+        unitPrice: n(l.unitPrice),
+        total: n(l.total)
+      }))
     },
     confidence: {merchant: c(conf.merchant), date: c(conf.date), amount: c(conf.amount), vat: c(conf.vat)},
     evidence: {merchant: s(ev.merchant), date: s(ev.date), amount: s(ev.amount), vat: s(ev.vat)}
@@ -157,6 +157,161 @@ async function rpc(url: string, anon: string, auth: string, fn: string, args: un
   });
   if (!r.ok) throw new Error(`${fn} failed (${r.status})`);
   return r.json();
+}
+
+// ---------- the assistant (mode "ask") ----------
+const ASK_SYSTEM = `You are the assistant inside Xpense Trak, the owner's expense app (UK, GBP, British English).
+Be quiet and practical: do what is asked, answer in a sentence or a short list, no greetings, no coaching, no
+suggestions nobody asked for. Write money as £1,234.56 and dates as 5 Dec 2026.
+- Figures: always get them with query_expenses; never estimate or do sums the tool has not done. Say which
+  period and filters you used.
+- Logging a receipt or an expense: call draft_expense. It opens the New Expense form filled in for the owner to
+  check and save, so say it is ready to check, never that it is saved. With a photo, copy what is printed:
+  amounts and VAT exactly as printed, null if not shown; never work VAT out yourself.
+- Changing records (category, payment, client, description, merchant, log, notes): call propose_changes. The
+  owner accepts each change; never say anything has been changed.
+- To let the owner see the expenses behind an answer, call show_expenses with their ids.
+- To prepare an export, call open_export.
+- Use only the names in the lists below for businesses, logs, categories, payment methods and clients; if a name
+  doesn't match, ask.`;
+
+const filt = {
+  from: {type: 'string', description: 'YYYY-MM-DD, inclusive'},
+  to: {type: 'string', description: 'YYYY-MM-DD, inclusive'},
+  entity: {type: 'string', description: 'Business or Personal name'},
+  log: {type: 'string', description: 'Log name or id (log basis: everything in that log)'},
+  category: str,
+  merchant: {type: ['string', 'null'], description: 'Part of a merchant name'},
+  client: str,
+  payment: str,
+  search: {type: ['string', 'null'], description: 'Words in the description, merchant or notes'}
+};
+const ASK_TOOLS = [
+  {
+    name: 'query_expenses',
+    description:
+      'Totals and expense lines from the owner’s records (confirmed expenses unless status says drafts). Refunds are negative and netted off. Returns count, totals, optional groups and up to 100 lines.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ...filt,
+        status: {type: 'string', enum: ['confirmed', 'drafts']},
+        no_receipt: {type: 'boolean', description: 'Only expenses without a receipt'},
+        group_by: {
+          type: 'string',
+          enum: ['none', 'category', 'merchant', 'client', 'payment', 'month', 'entity', 'log']
+        },
+        limit: {type: 'number', description: 'Lines to return, 0–100 (default 25)'}
+      }
+    }
+  },
+  {
+    name: 'draft_expense',
+    description:
+      'Open the New Expense form filled in with these details (and the photo the owner attached, if any) for the owner to check and save.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        log: {type: ['string', 'null'], description: 'Log name or id; default: the current month for the business'},
+        entity: str,
+        date: {type: ['string', 'null'], description: 'YYYY-MM-DD'},
+        total: {type: ['number', 'null'], description: 'Amount including VAT; negative for a refund'},
+        currency: str,
+        vat: SCHEMA.properties.vat,
+        merchant: str,
+        description: str,
+        category: str,
+        payment: str,
+        client: str,
+        notes: str,
+        invoiceNumber: str,
+        documentType: SCHEMA.properties.documentType,
+        lines: SCHEMA.properties.lines,
+        confidence: SCHEMA.properties.confidence
+      },
+      required: ['date', 'total', 'merchant', 'description']
+    }
+  },
+  {
+    name: 'propose_changes',
+    description: 'Suggest changes to existing expenses. The owner accepts or rejects each one.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        changes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              expense_id: {type: 'string'},
+              field: {
+                type: 'string',
+                enum: ['category', 'payment', 'client', 'description', 'merchant', 'log', 'notes']
+              },
+              value: {type: 'string', description: 'The new value (a name from the lists, or text)'},
+              reason: {type: 'string'}
+            },
+            required: ['expense_id', 'field', 'value', 'reason']
+          }
+        }
+      },
+      required: ['changes']
+    }
+  },
+  {
+    name: 'show_expenses',
+    description: 'Show the owner a list of expenses (by id) under your answer, each one tappable.',
+    input_schema: {
+      type: 'object',
+      properties: {title: {type: 'string'}, expense_ids: {type: 'array', items: {type: 'string'}}},
+      required: ['title', 'expense_ids']
+    }
+  },
+  {
+    name: 'open_export',
+    description: 'Open the Export screen set up for a log or a date range, for the owner to check and download.',
+    input_schema: {
+      type: 'object',
+      properties: {basis: {type: 'string', enum: ['log', 'date']}, log: str, from: str, to: str, entity: str}
+    }
+  }
+];
+
+// Only well-formed conversation turns go to Claude; images only from the owner, within the size limit
+function askMessages(raw: unknown) {
+  const out: {role: string; content: unknown}[] = [];
+  let bytes = 0;
+  for (const m of (Array.isArray(raw) ? raw : []).slice(-40) as Record<string, unknown>[]) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+    const content = Array.isArray(m.content) ? m.content : [{type: 'text', text: String(m.content || '')}];
+    for (const b of content as Record<string, unknown>[]) {
+      const src = b && (b.source as Record<string, unknown>);
+      if (src && typeof src.data === 'string') bytes += src.data.length;
+    }
+    out.push({role: m.role as string, content});
+  }
+  if (bytes > MAX_BYTES) throw new Error('too_big');
+  return out;
+}
+
+async function claude(key: string, body: Record<string, unknown>) {
+  if (/^claude-sonnet-5-5/.test(MODEL)) body.thinking = {type: 'between_tools'};
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+    body: JSON.stringify({model: MODEL, ...body})
+  });
+  if (r.ok) return {ok: true, data: await r.json()};
+  const t = await r.text();
+  const message =
+    r.status === 401
+      ? 'The Claude API key wasn’t accepted.'
+      : /credit|billing|balance/i.test(t)
+        ? 'Your Claude API credit has run out. Top up at console.anthropic.com.'
+        : r.status === 429 || r.status === 529
+          ? 'Claude is busy; try again in a minute.'
+          : 'Claude couldn’t answer just now.';
+  return {ok: false, status: r.status, message};
 }
 
 if (typeof Deno !== 'undefined' && Deno.serve)
@@ -179,8 +334,50 @@ if (typeof Deno !== 'undefined' && Deno.serve)
     } catch {
       return reply(400, {error: 'bad_request', message: 'Bad request.'});
     }
+    const ask = body.mode === 'ask';
 
-    // 2. the files: images or one PDF
+    // 2. daily limit: each receipt read, and each question asked (not the tool steps that follow it)
+    const limit = Math.min(HARD_LIMIT, Math.max(1, Number(body.limit) || (ask ? 30 : 10)));
+    let used = 0;
+    if (!ask || body.turn === true) {
+      try {
+        used = await rpc(url, anon, auth, 'xpense_take', {p_limit: limit});
+      } catch {
+        return reply(500, {error: 'usage_table', message: 'Run supabase/xpense-setup.sql in Supabase first.'});
+      }
+      if (used < 0)
+        return reply(429, {
+          error: 'limit',
+          message: `You’ve reached today’s limit of ${limit}; it resets at midnight.`
+        });
+    }
+    const refund = () => rpc(url, anon, auth, 'xpense_refund', {}).catch(() => {});
+
+    // 3a. the assistant: one step
+    if (ask) {
+      let messages;
+      try {
+        messages = askMessages(body.messages);
+      } catch {
+        if (body.turn === true) await refund();
+        return reply(413, {error: 'too_big', message: 'That’s too much to send at once; try one photo.'});
+      }
+      if (!messages.length) return reply(400, {error: 'bad_request', message: 'Nothing to answer.'});
+      const context = String(body.context || '').slice(0, 60_000);
+      const r = await claude(key, {
+        max_tokens: 3000,
+        system: ASK_SYSTEM + '\n\n' + context,
+        tools: ASK_TOOLS,
+        messages
+      });
+      if (!r.ok) {
+        if (body.turn === true) await refund();
+        return reply(502, {error: 'claude', message: r.message, status: r.status});
+      }
+      return reply(200, {content: r.data.content || [], stop_reason: r.data.stop_reason, model: MODEL, used, limit});
+    }
+
+    // 3b. Read With Claude: the files, images or one PDF
     const content: unknown[] = [];
     let bytes = 0;
     for (const f of (Array.isArray(body.files) ? body.files : []).slice(0, 4) as Record<string, unknown>[]) {
@@ -192,59 +389,29 @@ if (typeof Deno !== 'undefined' && Deno.serve)
       else if (f.type === 'application/pdf')
         content.push({type: 'document', source: {type: 'base64', media_type: 'application/pdf', data: f.data}});
     }
-    if (!content.length) return reply(400, {error: 'no_files', message: 'No receipt image or PDF was sent.'});
+    if (!content.length) {
+      await refund();
+      return reply(400, {error: 'no_files', message: 'No receipt image or PDF was sent.'});
+    }
     content.push({
       type: 'text',
       text: `Today is ${String(body.today || '').slice(0, 10)}. Read this ${content.length > 1 ? 'multi-page document' : 'document'} and call record_document.`
     });
-
-    // 3. daily limit
-    const limit = Math.min(HARD_LIMIT, Math.max(1, Number(body.limit) || 10));
-    let used: number;
-    try {
-      used = await rpc(url, anon, auth, 'xpense_take', {p_limit: limit});
-    } catch {
-      return reply(500, {error: 'usage_table', message: 'Run supabase/xpense-setup.sql in Supabase first.'});
-    }
-    if (used < 0)
-      return reply(429, {
-        error: 'limit',
-        message: `You’ve read ${limit} receipts today; the limit resets at midnight.`
-      });
-
-    // 4. ask Claude
-    const reqBody: Record<string, unknown> = {
-      model: MODEL,
+    const r = await claude(key, {
       max_tokens: 4000,
       system: SYSTEM,
       tools: [{name: 'record_document', description: 'Record what the receipt or invoice says.', input_schema: SCHEMA}],
       messages: [{role: 'user', content}]
-    };
-    if (/^claude-sonnet-5-5/.test(MODEL)) reqBody.thinking = {type: 'between_tools'};
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
-      body: JSON.stringify(reqBody)
     });
     if (!r.ok) {
-      await rpc(url, anon, auth, 'xpense_refund', {}).catch(() => {});
-      const t = await r.text();
-      const msg =
-        r.status === 401
-          ? 'The Claude API key wasn’t accepted.'
-          : /credit|billing|balance/i.test(t)
-            ? 'Your Claude API credit has run out. Top up at console.anthropic.com.'
-            : r.status === 429 || r.status === 529
-              ? 'Claude is busy; try again in a minute.'
-              : 'Claude couldn’t read it just now.';
-      return reply(502, {error: 'claude', message: msg, status: r.status});
+      await refund();
+      return reply(502, {error: 'claude', message: r.message, status: r.status});
     }
-    const data = await r.json();
-    const call = (data.content || []).find(
+    const call = (r.data.content || []).find(
       (b: Record<string, unknown>) => b.type === 'tool_use' && b.name === 'record_document'
     );
     if (!call) {
-      await rpc(url, anon, auth, 'xpense_refund', {}).catch(() => {});
+      await refund();
       return reply(502, {
         error: 'no_result',
         message: 'Claude didn’t return the details. Try again or enter them yourself.'

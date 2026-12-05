@@ -164,6 +164,10 @@
               var c = cloud();
               c.reads = (c.reads || 0) + 1;
               save(c);
+              if (o.body.mode === 'ask') {
+                window.__askCalls = (window.__askCalls || []).concat([o.body]);
+                return {data: window.__fakeAsk(o.body), error: null};
+              }
               window.__lastInvoke = {name: name, files: o.body.files.length};
               return window.__fakeRead
                 ? {data: window.__fakeRead, error: null}

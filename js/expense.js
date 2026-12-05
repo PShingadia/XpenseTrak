@@ -228,6 +228,7 @@
       if (!a) return XT.toast('Create a log first.');
       f = blank(a.id);
     }
+    if (opts.draft) applyDraft(f, opts.draft);
     var log = XT.get('logs', f.logId);
     var readOnly = log && log.status === 'archived';
     var startJSON = JSON.stringify(f);
@@ -269,6 +270,24 @@
     draw();
     wire();
     return p;
+  }
+
+  // A draft from the assistant: its photo(s), what it read or was told, and the lists it named
+  // draft: {fields (as Read With Claude returns them), confidence, docs, categoryId, paymentId, clientId, notes}
+  function applyDraft(f, d) {
+    (d.docs || []).forEach(function (doc) {
+      if (
+        !f.docs.some(function (x) {
+          return x.id === doc.id;
+        })
+      )
+        f.docs.push(doc);
+    });
+    Reading.apply(f, {fields: d.fields || {}, confidence: d.confidence || {}, model: 'assistant'});
+    ['categoryId', 'paymentId', 'clientId'].forEach(function (k) {
+      if (d[k]) f[k] = d[k];
+    });
+    if (d.notes) f.notes = d.notes;
   }
 
   // "AM Ltd · Dec 2026" for a monthly log, so it fits on one line; a custom name as it is

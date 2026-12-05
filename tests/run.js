@@ -514,6 +514,128 @@ t(
   }
 );
 
+t(
+  'Ask: totals come from the app’s own query; a photo becomes a draft to check; changes need Accept',
+  async ({page, h}) => {
+    // two expenses to ask about
+    await page.evaluate(() => {
+      const s = Store.settings();
+      s.askConsent = true;
+      Store.put('settings', 'owner', s);
+      const l = 'log-ent-amltd-2026-12';
+      [
+        ['a1', '2026-12-02', 4500, 'cat-travel'],
+        ['a2', '2026-12-03', 1250, null]
+      ].forEach(([id, d, g, c]) =>
+        Store.put('expenses', id, {
+          logId: l,
+          entityId: 'ent-amltd',
+          status: 'confirmed',
+          date: d,
+          grossMinor: g,
+          currency: 'GBP',
+          fxRate: 1,
+          baseGrossMinor: g,
+          vatMinor: null,
+          allocations: [],
+          docIds: [],
+          merchantName: id === 'a1' ? 'Trainline' : 'Pret',
+          categoryId: c
+        })
+      );
+      // a scripted Claude: 1) ask the app for totals, 2) answer from them
+      window.__fakeAsk = body => {
+        const last = body.messages[body.messages.length - 1];
+        const res = Array.isArray(last.content) && last.content.find(b => b.type === 'tool_result');
+        const text = (Array.isArray(last.content) ? last.content.find(b => b.type === 'text') || {} : {}).text || '';
+        if (res) {
+          const out = JSON.parse(res.content);
+          if (out.totals_gbp)
+            return {content: [{type: 'text', text: 'You spent **' + out.totals_gbp.gross + '** in December.'}]};
+          return {content: [{type: 'text', text: 'Done.'}]};
+        }
+        if (/log this/i.test(text))
+          return {
+            content: [
+              {
+                type: 'tool_use',
+                id: 't2',
+                name: 'draft_expense',
+                input: {
+                  date: '2026-12-04',
+                  total: 24,
+                  merchant: 'Shell',
+                  description: 'Fuel',
+                  category: 'Fuel',
+                  payment: 'Cash',
+                  vat: [{ratePercent: 20, net: 20, vat: 4, gross: 24}]
+                }
+              }
+            ]
+          };
+        if (/tidy/i.test(text))
+          return {
+            content: [
+              {
+                type: 'tool_use',
+                id: 't3',
+                name: 'propose_changes',
+                input: {
+                  changes: [{expense_id: 'a2', field: 'category', value: 'Meals & Subsistence', reason: 'Pret is food'}]
+                }
+              }
+            ]
+          };
+        return {
+          content: [{type: 'tool_use', id: 't1', name: 'query_expenses', input: {from: '2026-12-01', to: '2026-12-31'}}]
+        };
+      };
+    });
+    await page.goto(url + '/#/ask');
+    await page.waitForSelector('#ask-text');
+    await page.fill('#ask-text', 'How much did I spend in December?');
+    await page.click('[data-send]');
+    await page.waitForSelector('.bubble.ai >> text=£57.50');
+    const calls = await page.evaluate(() => window.__askCalls.map(c => c.turn));
+    eq(calls.join(), 'true,false', 'one counted request, one tool step');
+    ok(
+      await page.evaluate(() =>
+        window.__askCalls[0].context.includes('Clients / projects: Alexander Mansell Ltd; MoD')
+      ),
+      'lists in context'
+    );
+    await shot(page, '12-ask');
+    // photo + "log this" -> New Expense filled in, with the photo, for checking
+    await page.setInputFiles('#ask-file', {name: 'fuel.png', mimeType: 'image/png', buffer: PNG});
+    await page.fill('#ask-text', 'Log this');
+    await page.click('[data-send]');
+    await page.waitForSelector('.expense-panel #x-amount');
+    eq(await page.inputValue('#x-amount'), '24.00');
+    ok((await h.text('[data-row="vat"] .val')).includes('£4.00'), 'printed VAT');
+    eq(await h.text('[data-row="payment"] .val'), 'Cash');
+    eq(await page.locator('.expense-panel .thumb').count(), 1, 'photo attached');
+    eq(await page.evaluate(() => Store.all('expenses').length), 2, 'nothing saved yet');
+    await page.click('#x-save');
+    await page.waitForSelector('.expense-panel', {state: 'detached'});
+    eq(await page.evaluate(() => Store.all('expenses').length), 3, 'saved by the owner');
+    // suggestions change nothing until accepted
+    await page.goto(url + '/#/ask');
+    await page.waitForSelector('#ask-text');
+    await page.fill('#ask-text', 'Tidy my categories');
+    await page.click('[data-send]');
+    await page.waitForSelector('[data-ch$=":yes"]');
+    eq(await page.evaluate(() => Store.get('expenses', 'a2').categoryId), null, 'unchanged before Accept');
+    await page.click('[data-ch$=":yes"]');
+    eq(await page.evaluate(() => Store.get('expenses', 'a2').categoryId), 'cat-subsistence');
+    ok(
+      await page.evaluate(() =>
+        Store.all('audit').some(a => a.id === 'a2' && /Assistant: Pret is food/.test(a.reason))
+      ),
+      'audited'
+    );
+  }
+);
+
 t('AT-04: ZIP has one row per expense, every original, and matching hashes', async ({page, h}) => {
   await h.tap('[data-log="log-ent-amltd-2026-12"]');
   await h.addExpense({amount: '20', file: {name: 'a.png', buffer: PNG}});

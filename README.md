@@ -45,14 +45,15 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/analytics.js` | Analytics: filters, KPIs, trend, breakdowns, VAT views, data quality, drill-through. |
 | `js/settings.js` | Settings lists: merchants (merge), categories, descriptions, payments, clients, templates, entities, VAT rates. |
 | `js/more.js` | The More tab: backup and restore, storage, activity, import from XpenseTracker, receipt-reading settings. |
+| `js/assistant.js` | The Ask tab: a quiet assistant that answers from your records and opens drafts or suggestions for you to confirm. |
 | `js/main.js` | Start-up: sign-in, load and sync, first run, roll-over, routes, document links. Loaded last. |
 | `supabase/xpense-setup.sql` | One-off database and storage setup (above). |
-| `supabase/functions/xpense-read/index.ts` | The Read With Claude function (strict JSON schema, daily cap). |
+| `supabase/functions/xpense-read/index.ts` | The Claude function: Read With Claude (strict JSON schema) and the Ask assistant (one conversation step with tools); daily caps. |
 | `tests/` | Checks only; the app never loads them (below). |
 
 The scripts are plain JavaScript with no build step. Each one adds a single global object (`Money`, `Store`,
 `Files`, `XT`, `Starter`, `Pickers`, `VatForm`, `Reading`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
-`More`) and starts with a comment saying what it does.
+`More`, `Assistant`) and starts with a comment saying what it does.
 
 ## Where to look, by what's on screen
 
@@ -61,6 +62,7 @@ The scripts are plain JavaScript with no build step. Each one adds a single glob
   `js/reading.js`. Merchant, Category, Description and other selectors: `js/pickers.js`.
 - **Export:** `js/exports.js` (screen and ZIP) and `js/csv.js` (column formats).
 - **Analytics:** `js/analytics.js`.
+- **Ask:** `js/assistant.js` (screen, tools, conversation) and mode `ask` in the Claude function.
 - **More:** `js/more.js`; the settings lists are in `js/settings.js`.
 
 ## How some things work
@@ -72,6 +74,9 @@ The scripts are plain JavaScript with no build step. Each one adds a single glob
   category, set in More › Businesses & Personal or by ticking *Make My Choice the Default* in a selector. New
   expenses start with them. VAT is worked out from the amount at the default rate until you change it or a
   receipt's printed VAT is read.
+- **Ask (the assistant):** Claude never sees the whole database. It asks the app to run tools on the device
+  (`query_expenses` uses `Exports.select()`, so figures match Analytics), and anything that would change a record is
+  only a draft form or a suggestion you accept. Photos are sent only with the request they're attached to.
 - **Saving an expense:** the file is uploaded first, then downloaded again and its SHA-256 compared. Only then is the
   expense saved as confirmed. If that can't happen (offline, say), the expense waits as *Uploading* and finishes by
   itself later. It doesn't count in totals until then.

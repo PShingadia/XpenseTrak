@@ -26,14 +26,16 @@ taken and what's still open.
 - Every change goes through `Store.put(col, id, data, action, reason)`, which writes the audit trail. Delete or
   replace only after `XT.confirmBox()`.
 - Out of scope: recurring expenses, mileage, bank import/matching, unpaid-invoice tracking. Budgets, split
-  categories, XLSX/PDF reports are P1; the AI assistant is P2.
+  categories, XLSX/PDF reports are P1.
+- The Ask assistant (built early at Pravin's request) is quiet: no voice, no check-ins. Its tools never change
+  records themselves: drafts open the form, edits are suggestions accepted one by one.
 
 ## How it's built
 - No build step: plain scripts in `js/`, loaded in the order at the bottom of `index.html`. Each adds one global
   object. The README has the file table and where to look by what's on screen.
 - Data: `xpense_docs` (user_id, col, id, data) with row security. Files: private bucket `xpense` at
   `<user id>/<document id>.<ext>`. Setup SQL: `supabase/xpense-setup.sql`.
-- Read With Claude: Edge Function `xpense-read` (`supabase/functions/xpense-read/index.ts`). Its only copy is here.
+- Read With Claude and the Ask assistant: Edge Function `xpense-read` (`supabase/functions/xpense-read/index.ts`). Its only copy is here.
   To change it, send Pravin the file to paste into Supabase › Edge Functions › xpense-read › Deploy. It is separate
   from the shared `coach` function in the Milestone repo; don't change `coach` for this app.
 - Checks: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs the unit tests and the

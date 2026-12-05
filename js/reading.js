@@ -201,6 +201,8 @@
     ['date', 'amount', 'merchant'].forEach(function (k) {
       if (low(k)) f.uncertain[k] = true;
     });
+    // no VAT printed: the default rate (still a calculation, not from the document) follows the amount read
+    if (f.allocs.length === 1 && f.allocs[0].source !== 'document') VatForm.setSingle(f, f.allocs[0].codeId);
     f.checks = checks;
     f.ocr = {
       at: new Date().toISOString(),

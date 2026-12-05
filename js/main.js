@@ -4,7 +4,7 @@
    (/documents/<id>, turned into ?doc=<id> by 404.html). */
 (function () {
   'use strict';
-  window.XT_VERSION = 'v3';
+  window.XT_VERSION = 'v4';
   var $ = XT.$;
   var renderTimer = null;
 
@@ -19,6 +19,7 @@
     $('#main').replaceChildren(view);
     if (p[0] === 'log') Logs.renderLog(view, p[1]);
     else if (p[0] === 'archive') Logs.renderArchive(view);
+    else if (p[0] === 'ask') Assistant.render(view);
     else if (p[0] === 'analytics') {
       Analytics.wire(view);
       Analytics.render(view);
@@ -43,6 +44,7 @@
     clearTimeout(renderTimer);
     renderTimer = setTimeout(function () {
       if (!Store.user || !start.done) return;
+      if (parts()[0] === 'ask') return; // the Ask tab redraws itself (and keeps what you're typing)
       var y = window.scrollY;
       draw(false);
       window.scrollTo(0, y);
