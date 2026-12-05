@@ -27,6 +27,8 @@ taken and what's still open.
 - All UI text is in Title Case (VAT, CSV, PDF, GBP and names stay as they are).
 - Every change goes through `Store.put(col, id, data, action, reason)`, which writes the audit trail. Delete or
   replace only after `XT.confirmBox()`.
+- Business expenses only: Personal was removed at Pravin's request (5 Dec 2026). Old Personal records are archived
+  and voided, not deleted. Several businesses are still supported.
 - Out of scope: recurring expenses, mileage, bank import/matching, unpaid-invoice tracking. Budgets, split
   categories, XLSX/PDF reports are P1.
 - The Ask assistant (built early at Pravin's request) is quiet: no voice, no check-ins. Its tools never change

@@ -161,7 +161,32 @@ function t(name, fn) {
 t('first launch: Current Logs shows this month’s logs only, seeded lists', async ({page, h}) => {
   eq(await h.text('.head h1'), 'Current Logs');
   const names = await page.locator('.logcard .name').allInnerTexts();
-  ok(names.includes('AM Ltd - December 2026') && names.includes('Personal - December 2026'), 'December logs: ' + names);
+  eq(names.join(), 'AM Ltd - December 2026', 'only the business log');
+  // an account set up before Personal was dropped: it's archived, its log archived and its expense voided
+  const r = await page.evaluate(() => {
+    Store.put('entities', 'ent-personal', {name: 'Personal', type: 'personal', active: true, monthlyLogs: true});
+    Store.put('logs', 'log-ent-personal-2026-12', XT.makeLog('ent-personal', '2026-12-01', '2026-12-31'));
+    Store.put('expenses', 'p1', {
+      logId: 'log-ent-personal-2026-12',
+      entityId: 'ent-personal',
+      status: 'confirmed',
+      date: '2026-12-05',
+      grossMinor: 50000,
+      currency: 'GBP',
+      docIds: []
+    });
+    const s = Store.settings();
+    s.starterVersion = 2;
+    Store.put('settings', 'owner', s);
+    Starter.apply();
+    return {
+      ent: Store.get('entities', 'ent-personal').archived,
+      log: Store.get('logs', 'log-ent-personal-2026-12').status,
+      exp: Store.get('expenses', 'p1').status,
+      made: XT.rollover().length
+    };
+  });
+  eq(JSON.stringify(r), JSON.stringify({ent: true, log: 'archived', exp: 'void', made: 0}));
   eq(await page.evaluate(() => Store.all('vatcodes').length), 7);
   ok((await page.evaluate(() => Store.all('categories').length)) >= 10);
   await shot(page, '01-current-logs');
@@ -452,7 +477,9 @@ t('AT-LOG-02/03: move £78 to January; log totals change, date-based December st
   // a different entity is refused
   const err = await page.evaluate(() => {
     try {
-      Logs.moveNow(['m0'], 'log-ent-personal-2026-12');
+      Store.put('entities', 'ent-other', {name: 'Other Ltd', type: 'business', active: true});
+      Store.put('logs', 'other-dec', XT.makeLog('ent-other', '2026-12-01', '2026-12-31'));
+      Logs.moveNow(['m0'], 'other-dec');
       return '';
     } catch (e) {
       return e.message;

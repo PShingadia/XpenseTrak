@@ -263,7 +263,7 @@
     ['taxi', 'Taxi', '🚕', '#e3b505'],
     ['train', 'Train', '🚆', '#5b8def']
   ];
-  var PAYS = ['Business Debit Card', 'Business Credit Card', 'Personal Card', 'Cash', 'Bank Transfer'];
+  var PAYS = ['Business Debit Card', 'Business Credit Card', 'Cash', 'Bank Transfer'];
   // VAT-01 reference codes; rates are effective-dated versions
   var VATS = [
     ['S', 'Standard', 2000],
@@ -284,20 +284,6 @@
         type: 'business',
         vatRegistered: true,
         vatNumber: '',
-        currency: 'GBP',
-        fyStartMonth: 4,
-        monthlyLogs: true,
-        active: true
-      },
-      'create'
-    );
-    Store.put(
-      'entities',
-      'ent-personal',
-      {
-        name: 'Personal',
-        type: 'personal',
-        vatRegistered: false,
         currency: 'GBP',
         fyStartMonth: 4,
         monthlyLogs: true,

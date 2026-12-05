@@ -26,10 +26,9 @@
     return (
       '<button class="card logcard" data-log="' +
       esc(l.id) +
-      '"><div class="eyebrow">' +
-      esc(l.group) +
-      (archived ? ' · Archived' : '') +
-      '</div><div class="top"><span class="name">' +
+      '">' +
+      (archived ? '<div class="eyebrow">Archived</div>' : '') +
+      '<div class="top"><span class="name">' +
       esc(l.name) +
       '</span><span class="total">' +
       Money.fmt(t.gross) +
@@ -78,7 +77,7 @@
     });
     h +=
       '<div class="chips">' +
-      ['date', 'name', 'group']
+      ['date', 'name']
         .map(function (k) {
           return (
             '<button class="chip' +
@@ -166,36 +165,22 @@
   // ---- Archived Logs ----
   function renderArchive(main) {
     main = XT.fresh(main);
-    var q = (renderArchive.q || '').toLowerCase(),
-      g = renderArchive.g || '';
+    var q = (renderArchive.q || '').toLowerCase();
     var logs = Store.all('logs')
       .filter(function (l) {
         return (
           l.status === 'archived' &&
-          (!g || l.group === g) &&
           (!q || (l.name + ' ' + Money.periodLabel(l.start, l.end)).toLowerCase().indexOf(q) >= 0)
         );
       })
       .sort(function (a, b) {
         return b.start.localeCompare(a.start);
       });
-    var groups = {};
-    Store.all('logs').forEach(function (l) {
-      groups[l.group] = 1;
-    });
     var h =
       '<div class="head"><a class="icon-btn" href="#/logs" aria-label="Back" style="display:grid;place-items:center;text-decoration:none">‹</a><h1>Archived Logs</h1></div>' +
       '<input type="search" id="ar-q" placeholder="Search by Name or Period" value="' +
       esc(renderArchive.q || '') +
-      '" style="margin-bottom:8px"><div class="chips"><button class="chip' +
-      (!g ? ' on' : '') +
-      '" data-g="">All</button>' +
-      Object.keys(groups)
-        .map(function (k) {
-          return '<button class="chip' + (k === g ? ' on' : '') + '" data-g="' + esc(k) + '">' + esc(k) + '</button>';
-        })
-        .join('') +
-      '</div><p class="muted small">Archived logs are hidden from Current Logs and pickers, are read-only, and still count in Analytics.</p>';
+      '" style="margin-bottom:8px"><p class="muted small">Archived logs are hidden from Current Logs and pickers, are read-only, and still count in Analytics.</p>';
     var year = '';
     logs.forEach(function (l) {
       var y = l.start.slice(0, 4);
@@ -205,13 +190,11 @@
       }
       h += logCard(l, true);
     });
-    if (!logs.length) h += '<div class="empty">No archived logs' + (q || g ? ' match.' : ' yet.') + '</div>';
+    if (!logs.length) h += '<div class="empty">No archived logs' + (q ? ' match.' : ' yet.') + '</div>';
     main.innerHTML = h;
     XT.applyFolds(main);
-    XT.onTap(main, '[data-log],[data-g]', function (b) {
-      if (b.dataset.log) return XT.go('#/log/' + b.dataset.log);
-      renderArchive.g = b.dataset.g;
-      renderArchive(main);
+    XT.onTap(main, '[data-log]', function (b) {
+      XT.go('#/log/' + b.dataset.log);
     });
     XT.$('#ar-q', main).addEventListener('change', function (ev) {
       renderArchive.q = ev.target.value;
@@ -253,8 +236,6 @@
       '<div class="head"><a class="icon-btn" href="' +
       (archived ? '#/archive' : '#/logs') +
       '" aria-label="Back" style="display:grid;place-items:center;text-decoration:none">‹</a><div style="flex:1"><div class="eyebrow">' +
-      esc(l.group) +
-      ' · ' +
       Money.periodLabel(l.start, l.end) +
       (archived ? ' · Archived' : '') +
       '</div><h1 style="font-size:24px">' +
@@ -485,7 +466,7 @@
       title: title,
       right: {label: 'Save', fn: save},
       body:
-        '<label class="field"><span>Business / Personal</span><select id="lf-ent"' +
+        '<label class="field"><span>Business</span><select id="lf-ent"' +
         (l.id ? ' disabled' : '') +
         '>' +
         ents
@@ -559,7 +540,7 @@
       ent = Store.all('entities').filter(function (e) {
         return e.active;
       })[0];
-    if (!ent) return XT.toast('Add a business or personal entity first (More › Settings).');
+    if (!ent) return XT.toast('Add a business first (More › Businesses).');
     var l = XT.makeLog(ent.id, Money.monthStart(today), Money.monthEnd(today));
     logForm(l, 'New Log', function (r) {
       var base = XT.makeLog(r.entityId, r.start, r.end, r.name);

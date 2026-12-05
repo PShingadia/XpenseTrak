@@ -100,21 +100,10 @@
       note: 'A template fills in who, what and how. It never sets a date, an amount or a receipt, and never posts anything by itself.'
     },
     entities: {
-      title: ['Entity', 'Businesses & Personal'],
+      title: ['Business', 'Businesses'],
       name: 'name',
       fields: [
         {k: 'name', label: 'Name', type: 'text', req: true},
-        {
-          k: 'type',
-          label: 'Type',
-          type: 'select',
-          options: function () {
-            return [
-              ['business', 'Business'],
-              ['personal', 'Personal']
-            ];
-          }
-        },
         {k: 'vatRegistered', label: 'VAT Registered', type: 'check'},
         {k: 'vatNumber', label: 'VAT Number', type: 'text'},
         {k: 'vatRegisteredFrom', label: 'VAT Registered From (optional)', type: 'date'},
@@ -233,7 +222,7 @@
             '</span>' +
             (col === 'entities'
               ? '<br><span class="s">' +
-                (r.type === 'personal' ? 'Personal' : 'Business') +
+                'Business' +
                 (r.vatRegistered ? ' · VAT Registered' : ' · Not VAT Registered') +
                 (r.active ? '' : ' · Inactive') +
                 '</span>'

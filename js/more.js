@@ -34,7 +34,7 @@
     h += item('import', 'Import From XpenseTracker', 'Bring in your history from a CSV export');
     h += item('activity', 'Activity', 'Every create, edit, void, move, archive and export');
     h += '</div><div class="section-title" id="settings">Settings</div><div class="list">';
-    h += item('entities', 'Businesses & Personal', 'VAT registration, financial year');
+    h += item('entities', 'Businesses', 'VAT registration, financial year, defaults');
     h += item('vat', 'VAT Rates');
     h += item('categories', 'Categories', 'Icons, colours, order');
     h += item('merchants', 'Merchants', 'Favourites, defaults, merge');

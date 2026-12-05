@@ -4,7 +4,7 @@
    here changes; each account takes only what it is missing. Add more yourself in More › Settings. */
 (function () {
   'use strict';
-  var VERSION = 2;
+  var VERSION = 3;
   // from Pravin's 2026 reclaim workbooks (merchants and descriptions, most used first) and XpenseTracker
   var LISTS = {
     clients: ['MoD', 'Alexander Mansell Ltd'],
@@ -124,6 +124,7 @@
     });
     added += categories();
     renameLogs();
+    retirePersonal();
     // AM Ltd pays by MasterCard unless another default was chosen
     var mc = Store.all('payments').filter(function (r) {
       return Money.norm(r.name) === 'mastercard';
@@ -176,6 +177,46 @@
       Store.put('categories', c.id, c, 'archive', 'Replaced by your category list');
     });
     return n;
+  }
+
+  // Personal isn't used: its business entry is archived and stops making logs, its logs are archived and its
+  // expenses voided (all kept and restorable, nothing deleted), and the Personal Card payment is archived if unused
+  function retirePersonal() {
+    Store.all('entities')
+      .filter(function (e) {
+        return e.type === 'personal' && !e.archived;
+      })
+      .forEach(function (e) {
+        Store.all('expenses')
+          .filter(function (x) {
+            return x.entityId === e.id && x.status !== 'void';
+          })
+          .forEach(function (x) {
+            x.status = 'void';
+            x.voidReason = 'Personal not used';
+            x.voidedAt = new Date().toISOString();
+            Store.put('expenses', x.id, x, 'void', 'Personal not used');
+          });
+        Store.all('logs')
+          .filter(function (l) {
+            return l.entityId === e.id && l.status === 'active';
+          })
+          .forEach(function (l) {
+            l.status = 'archived';
+            l.archivedAt = new Date().toISOString();
+            Store.put('logs', l.id, l, 'archive', 'Personal not used');
+          });
+        e.archived = true;
+        e.active = false;
+        e.monthlyLogs = false;
+        Store.put('entities', e.id, e, 'archive', 'Personal not used');
+      });
+    Store.all('payments').forEach(function (p) {
+      if (p.name === 'Personal Card' && !p.archived && !Settings.inUse('payments', p.id)) {
+        p.archived = true;
+        Store.put('payments', p.id, p, 'archive', 'Personal not used');
+      }
+    });
   }
 
   // "AM Ltd – December 2026" (the first naming) becomes "AM Ltd - December 2026", like the reclaim workbooks

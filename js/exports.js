@@ -8,7 +8,7 @@
   var esc = XT.esc;
 
   // ---- the shared query ----
-  // f: {basis:'date'|'log', logId, from, to, entityId, scope, categoryId, clientId, paymentId, merchantId, status}
+  // f: {basis:'date'|'log', logId, from, to, entityId, categoryId, clientId, paymentId, merchantId, status}
   function select(f) {
     var status = f.status || 'confirmed';
     return Store.all('expenses').filter(function (e) {
@@ -21,10 +21,6 @@
         if (f.to && e.date > f.to) return false;
       }
       if (f.entityId && e.entityId !== f.entityId) return false;
-      if (f.scope) {
-        var ent = XT.get('entities', e.entityId);
-        if ((ent && ent.type === 'personal' ? 'personal' : 'business') !== f.scope) return false;
-      }
       if (f.categoryId !== undefined && f.categoryId !== '' && (e.categoryId || 'none') !== f.categoryId) {
         var c = XT.get('categories', e.categoryId);
         if (!c || c.parentId !== f.categoryId) return false;
@@ -74,7 +70,6 @@
         : 'Date basis: ' + Money.ukDate(f.from) + ' – ' + Money.ukDate(f.to)
     ];
     if (f.entityId) bits.push(XT.nameOf('entities', f.entityId));
-    if (f.scope) bits.push(f.scope === 'personal' ? 'Personal' : 'Business');
     if (f.categoryId) bits.push(XT.nameOf('categories', f.categoryId, 'Uncategorised'));
     if (f.clientId) bits.push(XT.nameOf('clients', f.clientId));
     if (f.paymentId) bits.push(XT.nameOf('payments', f.paymentId));
@@ -328,11 +323,6 @@
         '<label class="field"><span>Entity</span><select data-f="entityId">' +
         opts('entities', f.entityId, 'All') +
         '</select></label>' +
-        '<label class="field"><span>Scope</span><select data-f="scope"><option value="">All</option><option value="business"' +
-        (f.scope === 'business' ? ' selected' : '') +
-        '>Business</option><option value="personal"' +
-        (f.scope === 'personal' ? ' selected' : '') +
-        '>Personal</option></select></label>' +
         '<label class="field"><span>Category</span><select data-f="categoryId">' +
         opts('categories', f.categoryId, 'All') +
         '</select></label><label class="field"><span>Client / Project</span><select data-f="clientId">' +

@@ -111,15 +111,10 @@
     if (!d) return true;
     if (d.kind === 'cat') return (e.categoryId || 'none') === d.key;
     if (d.kind === 'mer') return (e.merchantId || e.merchantName || 'none') === d.key;
-    if (d.kind === 'scope') return scopeOf(e) === d.key;
     if (d.kind === 'pay') return (e.paymentId || 'none') === d.key;
     if (d.kind === 'dow') return String(new Date(e.date + 'T12:00').getDay()) === d.key;
     if (d.kind === 'dq') return dq(e, d.key);
     return true;
-  }
-  function scopeOf(e) {
-    var ent = XT.get('entities', e.entityId);
-    return ent && ent.type === 'personal' ? 'personal' : 'business';
   }
   function dq(e, k) {
     if (k === 'evidence') return !(e.docIds || []).length;
@@ -169,7 +164,7 @@
         '"></label><label class="field"><span>To</span><input type="date" data-f="to" value="' +
         esc(f.to) +
         '"></label></div>';
-    var nf = ['entityId', 'scope', 'categoryId', 'merchantId', 'paymentId', 'clientId'].filter(function (k) {
+    var nf = ['entityId', 'categoryId', 'merchantId', 'paymentId', 'clientId'].filter(function (k) {
       return f[k];
     }).length;
     h +=
@@ -180,11 +175,7 @@
       '</summary><div class="grid2" style="margin-top:10px">' +
       '<label class="field"><span>Entity</span><select data-f="entityId">' +
       opts('entities', f.entityId) +
-      '</select></label><label class="field"><span>Scope</span><select data-f="scope"><option value="">All</option><option value="business"' +
-      (f.scope === 'business' ? ' selected' : '') +
-      '>Business</option><option value="personal"' +
-      (f.scope === 'personal' ? ' selected' : '') +
-      '>Personal</option></select></label><label class="field"><span>Category</span><select data-f="categoryId">' +
+      '</select></label><label class="field"><span>Category</span><select data-f="categoryId">' +
       opts('categories', f.categoryId) +
       '</select></label><label class="field"><span>Merchant</span><select data-f="merchantId">' +
       opts('merchants', f.merchantId) +
@@ -288,15 +279,6 @@
         ),
         'mer',
         8
-      ) +
-      '</div>';
-    h +=
-      '<div class="card"><h3>Business vs Personal</h3>' +
-      bars(
-        groupBy(list, scopeOf, function (k) {
-          return k === 'personal' ? 'Personal' : 'Business';
-        }),
-        'scope'
       ) +
       '</div>';
     h +=
@@ -525,7 +507,6 @@
           var filters = Object.assign({}, st.f);
           if (st.drill && st.drill.kind === 'cat') filters.categoryId = st.drill.key;
           if (st.drill && st.drill.kind === 'pay' && st.drill.key !== 'none') filters.paymentId = st.drill.key;
-          if (st.drill && st.drill.kind === 'scope') filters.scope = st.drill.key;
           return Exports.open({filters: filters});
         }
         render(main);
