@@ -34,6 +34,7 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/store.js` | Data layer: a device copy in IndexedDB synced to `xpense_docs`, an offline queue and the audit trail. |
 | `js/files.js` | Originals: SHA-256, kept on the device until uploaded and checked, permanent links, scaled copies for reading. |
 | `js/core.js` | Page helpers, dialogs, panels, look-ups, the first-run lists, the monthly roll-over, the router helper. |
+| `js/starter.js` | Starting lists (your clients and descriptions), added once without duplicates. |
 | `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description, Quick Template) and merchant defaults. |
 | `js/vat.js` | The VAT editor: one or more rates, from the document or calculated. |
 | `js/reading.js` | Read With Claude: opt-in, fills the form, checks the arithmetic and highlights uncertain values. |
@@ -50,7 +51,7 @@ discovery work, the decisions taken and what isn't done yet.
 | `tests/` | Checks only; the app never loads them (below). |
 
 The scripts are plain JavaScript with no build step. Each one adds a single global object (`Money`, `Store`,
-`Files`, `XT`, `Pickers`, `VatForm`, `Reading`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
+`Files`, `XT`, `Starter`, `Pickers`, `VatForm`, `Reading`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
 `More`) and starts with a comment saying what it does.
 
 ## Where to look, by what's on screen
@@ -67,6 +68,10 @@ The scripts are plain JavaScript with no build step. Each one adds a single glob
 - **Money:** whole pennies throughout, and rates in basis points (20% = 2000). Gross = net + VAT. Unknown VAT stays
   `null` and is never counted as zero. Refunds and credit notes are negative. Spend counts confirmed expenses only:
   drafts, uploads still pending and voided expenses are left out.
+- **Defaults:** each business has a default VAT rate (Standard 20% unless changed), payment method, client and
+  category, set in More › Businesses & Personal or by ticking *Make My Choice the Default* in a selector. New
+  expenses start with them. VAT is worked out from the amount at the default rate until you change it or a
+  receipt's printed VAT is read.
 - **Saving an expense:** the file is uploaded first, then downloaded again and its SHA-256 compared. Only then is the
   expense saved as confirmed. If that can't happen (offline, say), the expense waits as *Uploading* and finishes by
   itself later. It doesn't count in totals until then.

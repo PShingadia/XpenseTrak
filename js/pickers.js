@@ -71,21 +71,35 @@
     var hasFav = items.some(function (r) {
       return r.fav;
     });
-    var tab = hasFav
-      ? 'fav'
-      : col === 'categories'
-        ? 'all'
-        : items.some(function (r) {
-              return r.lastUsed;
-            })
-          ? 'recent'
-          : 'all';
+    // short lists open on All (favourites first); long ones on Recent
+    var tab =
+      items.length > 30 &&
+      items.some(function (r) {
+        return r.lastUsed;
+      })
+        ? 'recent'
+        : 'all';
+    var hasFav = items.some(function (r) {
+      return r.fav;
+    });
+    if (!hasFav && tab === 'fav') tab = 'all';
+    // opts.defaultFor {entityId, key}: the business whose default this list can set
+    var ent = opts.defaultFor && Store.get('entities', opts.defaultFor.entityId);
+    var defId = ent && ent.defaults ? ent.defaults[opts.defaultFor.key] : null;
     var p = XT.panel({
       title: lab[0],
       body:
         '<div class="search"><input type="search" id="pk-q" placeholder="Search or Type a Name" autocomplete="off" enterkeyhint="done">' +
-        '<div class="chips" style="margin-top:8px"><button class="chip" data-tab="fav">Favourites</button><button class="chip" data-tab="recent">Recent</button><button class="chip" data-tab="all">All</button></div></div>' +
-        '<div id="pk-list"></div>'
+        '<div class="chips" style="margin-top:8px"><button class="chip" data-tab="fav">Favourites</button><button class="chip" data-tab="recent">Recent</button><button class="chip" data-tab="all">All</button></div>' +
+        (ent
+          ? '<label class="check"><input type="checkbox" id="pk-def"> Make My Choice the Default for ' +
+            esc(ent.name) +
+            '</label>'
+          : '') +
+        '</div><div id="pk-list"></div>' +
+        '<button class="btn wide" id="pk-new" type="button">＋ New ' +
+        lab[0] +
+        '</button>'
     });
     var q = XT.$('#pk-q', p);
     function draw() {
@@ -118,7 +132,10 @@
           })
           .sort(byRecent)
           .slice(0, 30);
-      else if (col !== 'categories') rows.sort(byName);
+      else if (col !== 'categories')
+        rows.sort(function (a, b) {
+          return (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || byName(a, b);
+        });
       var exact = rows.some(function (r) {
         return Money.norm(r.name) === s;
       });
@@ -142,6 +159,7 @@
             : '') +
           '<span class="main"><span class="t">' +
           esc(r.name) +
+          (r.id === defId ? ' <span class="badge ok">Default</span>' : '') +
           '</span>' +
           (col === 'merchants' && r.defaults && r.defaults.categoryId
             ? '<span class="s"> · ' + esc(XT.nameOf('categories', r.defaults.categoryId)) + '</span>'
@@ -204,7 +222,20 @@
       if (first && q.value.trim()) first.click();
       else if (q.value.trim()) XT.$('#pk-list [data-add]', p).click();
     });
+    XT.$('#pk-new', p).onclick = function () {
+      XT.confirmBox({title: 'New ' + lab[0], reason: 'Name', ok: 'Add'}).then(function (name) {
+        if (name) (col === 'merchants' ? addMerchant : addSimple.bind(null, col))(name).then(done);
+      });
+    };
     function done(rec) {
+      var box = XT.$('#pk-def', p);
+      if (box && box.checked) {
+        var e = Store.get('entities', ent.id);
+        e.defaults = e.defaults || {};
+        e.defaults[opts.defaultFor.key] = rec ? rec.id : null;
+        Store.put('entities', e.id, e, 'edit', 'Default ' + lab[0]);
+        XT.toast((rec ? rec.name : 'None') + ' is now the default for ' + e.name + '.');
+      }
       XT.closePanel(p);
       opts.onPick(rec);
     }

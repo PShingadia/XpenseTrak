@@ -538,7 +538,7 @@ input[type='checkbox'] {
 }
 .grid2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 .msg {
@@ -577,6 +577,7 @@ input[type='checkbox'] {
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .frow .val.set {
   color: var(--fg);
@@ -591,6 +592,22 @@ input[type='checkbox'] {
 }
 .frow input:focus {
   outline: none;
+}
+/* iPhone date boxes: keep them inside their column and lined up with the other values */
+input[type='date'],
+input[type='month'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+.frow input[type='date'] {
+  text-align: right;
+}
+input[type='date']::-webkit-date-and-time-value {
+  text-align: inherit;
 }
 .frow.warn {
   background: var(--warn-soft);

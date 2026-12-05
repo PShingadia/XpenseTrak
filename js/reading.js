@@ -16,7 +16,8 @@
           ' a day; uses your Claude API credit (about 1p each). You can turn this off in More › Settings.',
         ok: 'Turn On'
       }).then(function (y) {
-        if (!y) return;
+        s.ocrAsked = true;
+        if (!y) return Store.put('settings', 'owner', s, null);
         s.ocrConsent = true;
         s.ocrConsentAt = new Date().toISOString();
         Store.put('settings', 'owner', s);
@@ -78,6 +79,7 @@
     put('gross', 'amount', gross === null ? null : Math.abs(gross));
     if (x.documentType === 'invoice' && f.docType === 'receipt') f.docType = 'invoice';
     if (x.documentType === 'credit_note') f.docType = 'credit';
+    if (x.description && !f.description && !f.touched.description) f.description = String(x.description).slice(0, 80);
     if (x.invoiceNumber) f.invoiceNumber = String(x.invoiceNumber).slice(0, 60);
     if (x.supplierVatNumber) f.supplierVatNumber = String(x.supplierVatNumber).slice(0, 30);
     // merchant: match a saved one by name or alias, otherwise hold the name as New

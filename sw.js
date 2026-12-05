@@ -3,7 +3,7 @@
    Libraries and fonts: cached after first use.
    Your data and receipts always go to Supabase (the app keeps its own offline copy in IndexedDB).
    Bump VERSION on every change so phones pick up the new files. */
-const VERSION = 'xpense-v2';
+const VERSION = 'xpense-v3';
 const CORE = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const CORE = [
   './js/store.js',
   './js/files.js',
   './js/core.js',
+  './js/starter.js',
   './js/pickers.js',
   './js/vat.js',
   './js/reading.js',

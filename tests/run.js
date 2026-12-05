@@ -140,7 +140,7 @@ t('first launch: Current Logs shows this month’s logs only, seeded lists', asy
 t('AT-03 + VAT-04: £120 (20%) + £30 − £10 refund = £140 on the log, CSV and analytics', async ({page, h}) => {
   await h.tap('[data-log="log-ent-amltd-2026-12"]');
   await h.addExpense({amount: '120', vat: 'vat-S', merchant: 'Trainline', file: {name: 'receipt.png', buffer: PNG}});
-  await h.addExpense({amount: '30', merchant: 'Pret'});
+  await h.addExpense({amount: '30', vat: 'vat-U', merchant: 'Pret'});
   await h.addExpense({amount: '10', credit: true, merchant: 'Trainline'});
   eq(await h.logTotal(), '£140.00');
   const e = await page.evaluate(() => Store.all('expenses').find(x => x.grossMinor === 12000));
@@ -188,6 +188,48 @@ t('AT-03: a receipt and an invoice on one expense are not double counted', async
   eq(e.docIds.length, 2);
   const docs = await page.evaluate(() => Store.all('documents').map(d => d.uploadState));
   eq(docs.join(), 'verified,verified', 'both originals uploaded and checked');
+});
+
+t('defaults: 20% VAT is worked out as you type; default payment and client; starting clients', async ({page, h}) => {
+  const names = await page.evaluate(() =>
+    Store.all('clients')
+      .map(c => c.name)
+      .sort()
+      .join()
+  );
+  eq(names, 'Alexander Mansell Ltd,MoD', 'starting clients');
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.tap('#log-new');
+  ok((await h.text('[data-row="vat"] .val')).includes('£0.00 · 20%'), 'starts at 0 with the default rate');
+  await page.fill('#x-amount', '500');
+  eq(await h.text('[data-row="vat"] .val'), '£83.33 · 20%', 'worked out from the amount');
+  // pick Cash and make it the default for AM Ltd
+  await page.click('[data-row="payment"]');
+  await page.check('#pk-def');
+  await page.locator('#pk-list .row', {hasText: 'Cash'}).click();
+  await page.click('[data-row="client"]');
+  ok((await page.locator('#pk-list [data-id]').count()) === 2, 'clients listed');
+  await page.check('#pk-def');
+  await page.locator('#pk-list .row', {hasText: 'MoD'}).click();
+  await page.click('#x-save');
+  await page.waitForSelector('.expense-panel', {state: 'detached'});
+  await h.tap('#log-new');
+  eq(await h.text('[data-row="payment"] .val'), 'Cash', 'default payment');
+  eq(await h.text('[data-row="client"] .val'), 'MoD', 'default client');
+  await shot(page, '11-defaults');
+  await h.panelBack();
+  // New Log: the two date boxes stay side by side inside the screen
+  await page.goto(url + '/#/logs');
+  await page.click('#new-log');
+  await page.waitForSelector('#lf-end');
+  await page.waitForTimeout(300); // panels slide in
+  const r = await page.evaluate(() => ({
+    boxes: ['#lf-start', '#lf-end']
+      .map(sel => document.querySelector(sel).getBoundingClientRect())
+      .map(b => [b.left, b.right]),
+    width: innerWidth
+  }));
+  ok(r.boxes[0][1] <= r.boxes[1][0] && r.boxes[1][1] <= r.width, 'date boxes overlap: ' + JSON.stringify(r));
 });
 
 t('AT-01/CAP-05: the same file twice is caught; a possible duplicate expense needs a reason', async ({page, h}) => {

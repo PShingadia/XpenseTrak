@@ -81,5 +81,6 @@ Not done yet, or done differently:
 | Three-app usage summary (S05 Storage) | Shows Xpense Trak's own files and records. Momentum and Milestone store no files. |
 | Quarterly restore test (ST-05) | A manual task: restore a full backup into a test account. |
 | Optimistic concurrency (LOG-04) | Every record carries a version, but the last write wins. There is a single owner, and the per-device queue keeps order. |
+| Default VAT rate (VAT-02 says never infer VAT from a gross amount unless the owner sets the rate) | The owner chose a default of 20% per business, so new expenses work VAT out from the amount at that rate. VAT printed on a receipt always wins, and the rate can be changed on any expense or per business. |
 | XLSX with hyperlinks, budgets, split categories, PDF reports | P1, as planned. |
 | AI financial assistant | P2, as planned. |

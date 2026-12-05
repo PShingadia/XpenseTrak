@@ -135,10 +135,19 @@
             return [['GBP', 'GBP']];
           }
         },
+        {
+          k: 'defaults.vatCodeId',
+          label: 'Default VAT Rate',
+          type: 'select',
+          options: refOpts('vatcodes', 'Standard (20%)')
+        },
+        {k: 'defaults.paymentId', label: 'Default Payment Method', type: 'select', options: refOpts('payments')},
+        {k: 'defaults.clientId', label: 'Default Client / Project', type: 'select', options: refOpts('clients')},
+        {k: 'defaults.categoryId', label: 'Default Category', type: 'select', options: refOpts('categories')},
         {k: 'monthlyLogs', label: 'Make a Log Each Month', type: 'check'},
         {k: 'active', label: 'Active', type: 'check'}
       ],
-      note: 'VAT is only reclaimable for a VAT-registered business, from its registration date.',
+      note: 'Defaults fill in each new expense for this business; you can change them on any expense. VAT is only reclaimable for a VAT-registered business, from its registration date.',
       noArchive: true
     }
   };
@@ -265,10 +274,13 @@
                 .join('') +
               '</div>'
             : '');
+      if (col !== 'entities')
+        h += '<button class="btn wide" data-paste="1" style="margin-top:10px">Paste a List</button>';
       XT.$('#mg', p).innerHTML = h;
       p._act = act;
     }
-    XT.onTap(p, '#mg .row, #mg [data-up], #mg [data-down], #mg [data-arch]', function (el, ev) {
+    XT.onTap(p, '#mg .row, #mg [data-up], #mg [data-down], #mg [data-arch], #mg [data-paste]', function (el, ev) {
+      if (el.dataset.paste) return pasteList(col, draw);
       if (el.dataset.arch) {
         showArchived = !showArchived;
         return draw();
@@ -282,6 +294,50 @@
     });
     draw();
   }
+  // Paste a List: one name per line; names already there (ignoring case and punctuation) are skipped
+  function pasteList(col, after) {
+    var sc = SCHEMA[col];
+    var p = XT.panel({
+      title: 'Paste ' + sc.title[1],
+      right: {label: 'Add', fn: add},
+      body: '<p class="muted small">One per line. Any already in the list are skipped.</p><textarea id="pl-text" rows="12" style="min-height:240px"></textarea>'
+    });
+    function add() {
+      var have = {},
+        n = 0;
+      Store.all(col).forEach(function (r) {
+        have[Money.norm(r[sc.name])] = 1;
+      });
+      XT.$('#pl-text', p)
+        .value.split(/\r?\n/)
+        .map(function (t) {
+          return t.trim();
+        })
+        .filter(Boolean)
+        .forEach(function (name) {
+          var k = Money.norm(name);
+          if (!k || have[k]) return;
+          have[k] = 1;
+          var rec = {fav: false};
+          rec[sc.name] = name.slice(0, 120);
+          if (col === 'merchants') {
+            rec.aliases = [];
+            rec.defaults = {};
+          }
+          if (col === 'categories') {
+            rec.icon = '🧾';
+            rec.colour = '#8a94a6';
+            rec.order = Store.all('categories').length;
+          }
+          Store.put(col, Money.uuid(), rec, 'create', 'Pasted list');
+          n++;
+        });
+      XT.closePanel(p);
+      XT.toast('Added ' + n + '.');
+      after();
+    }
+  }
+
   // Reorder: categories and payments by `order`; favourites by `favOrder` (the order shown in Favourites)
   function reorder(col, list, i, dir, after) {
     var sc = SCHEMA[col],

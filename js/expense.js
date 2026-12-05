@@ -10,7 +10,29 @@
   var DOC_TYPES = {receipt: 'Receipt', invoice: 'Invoice', credit: 'Refund / Credit Note', none: 'No Receipt'};
 
   // ---- form state <-> saved record ----
+  // The VAT rate new expenses start with: the business's default, or Standard (20%)
+  function defaultVat(entityId) {
+    var ent = XT.get('entities', entityId);
+    var d = ent && ent.defaults && ent.defaults.vatCodeId;
+    return d && XT.get('vatcodes', d) ? d : 'vat-S';
+  }
+  // Fill empty fields with the business's defaults (payment, client, category, VAT rate)
+  function applyDefaults(f) {
+    var ent = XT.get('entities', f.entityId);
+    var d = (ent && ent.defaults) || {};
+    if (!f.paymentId && d.paymentId && XT.get('payments', d.paymentId)) f.paymentId = d.paymentId;
+    if (!f.clientId && d.clientId && XT.get('clients', d.clientId)) f.clientId = d.clientId;
+    if (!f.categoryId && d.categoryId && XT.get('categories', d.categoryId)) f.categoryId = d.categoryId;
+    if (!f.touched.vat && !(f.allocs[0] && f.allocs[0].source === 'document'))
+      VatForm.setSingle(f, defaultVat(f.entityId));
+    f.recoveryPct = ent && ent.vatRegistered && ent.type === 'business' ? 100 : 0;
+  }
   function blank(logId) {
+    var f = blankRaw(logId);
+    if (f.entityId) applyDefaults(f);
+    return f;
+  }
+  function blankRaw(logId) {
     var log = XT.get('logs', logId);
     var today = Money.todayIso();
     var date = log && (today < log.start || today > log.end) ? log.start : today;
@@ -169,6 +191,11 @@
   }
   function vatSummary(f) {
     if (!f.allocs.length) return {text: 'Unknown', unknown: true};
+    if (f.gross === null && f.allocs.length === 1) {
+      var c0 = XT.get('vatcodes', f.allocs[0].codeId);
+      var r0 = c0 && c0.rated ? XT.vatRateOn(c0.id, f.date) : null;
+      return {text: Money.fmt(0, f.currency) + ' · ' + (r0 !== null ? r0 / 100 + '%' : c0 ? c0.name : '')};
+    }
     var vat = 0,
       unknown = false;
     f.allocs.forEach(function (a) {
@@ -194,7 +221,10 @@
       f = fromRecord(e);
     } else f = blank(opts.logId || Store.settings().lastLogId);
     if (!f.logId || !XT.get('logs', f.logId)) {
-      var a = XT.logsActive()[0];
+      // no log chosen yet: this month's business log first
+      var a = XT.logsActive().sort(function (x, y) {
+        return x.group.localeCompare(y.group) || y.start.localeCompare(x.start);
+      })[0];
       if (!a) return XT.toast('Create a log first.');
       f = blank(a.id);
     }
@@ -241,6 +271,13 @@
     return p;
   }
 
+  // "AM Ltd · Dec 2026" for a monthly log, so it fits on one line; a custom name as it is
+  function shortLog(l) {
+    var monthly = l.start.slice(8) === '01' && l.end === Money.monthEnd(l.start);
+    return monthly && l.name === XT.makeLog(l.entityId, l.start, l.end).name
+      ? XT.nameOf('entities', l.entityId) + ' · ' + Money.MON[+l.start.slice(5, 7) - 1] + ' ' + l.start.slice(0, 4)
+      : l.name;
+  }
   function row(key, label, value, set, opts) {
     opts = opts || {};
     var warn = cur.f.uncertain[key] ? ' warn' : '';
@@ -283,7 +320,7 @@
           })
           .join('') +
         '</ul></div>';
-    h += '<div class="list form-rows">' + row('log', 'Log', log ? log.name : 'Choose a Log', !!log) + '</div>';
+    h += '<div class="list form-rows">' + row('log', 'Log', log ? shortLog(log) : 'Choose a Log', !!log) + '</div>';
     if (!ro)
       h +=
         '<button class="btn scan-btn" id="x-scan" type="button">📷 Scan Receipt or Invoice</button>' +
@@ -325,7 +362,7 @@
             : 'GBP per 1 ' + esc(f.currency)) +
           '</span>'
       });
-    h += row('vat', 'VAT', vs.text + (ent && !ent.vatRegistered ? ' (not reclaimable)' : ''), !vs.unknown);
+    h += row('vat', 'VAT', vs.text, !vs.unknown);
     h += row('category', 'Category', '', !!f.categoryId, {
       html:
         '<span class="val' +
@@ -349,11 +386,13 @@
     );
     h += row('receipt', 'Receipt', DOC_TYPES[f.docType] + (f.invoiceNumber ? ' · ' + f.invoiceNumber : ''), true);
     h +=
-      '<div class="frow" data-row="files" style="flex-wrap:wrap;cursor:default"><span class="lbl">Files</span><span class="val' +
+      '<div class="frow" data-row="files"><span class="lbl">Files</span><span class="val' +
       (f.docs.length ? ' set' : '') +
       '">' +
-      (f.docs.length ? f.docs.length + ' attached' : 'None (Missing Evidence)') +
-      '</span></div>';
+      (f.docs.length ? f.docs.length + ' attached · Add' : 'None · Tap to Add') +
+      '</span>' +
+      (ro ? '' : '<span class="chev">›</span>') +
+      '</div>';
     if (f.docs.length)
       h +=
         '<div class="thumbs">' +
@@ -450,6 +489,8 @@
         if (f.allocs.length === 1 && f.allocs[0].gross === old && f.allocs[0].source !== 'document') {
           VatForm.setSingle(f, f.allocs[0].codeId);
         }
+        var vv = XT.$('[data-row="vat"] .val', cur.p);
+        if (vv) vv.textContent = vatSummary(f).text;
       }
       if (t.id === 'x-fx') {
         var r = Number(t.value);
@@ -540,19 +581,24 @@
           if (f.id && l.entityId !== f.entityId)
             return XT.toast('An expense can only move to a log of the same business; use Move to Log for this one.');
           f.logId = l.id;
-          f.entityId = l.entityId;
+          if (l.entityId !== f.entityId) {
+            f.entityId = l.entityId;
+            applyDefaults(f);
+          }
           draw();
         },
         'No active logs.'
       );
     }
     if (key === 'vat') return VatForm.open(f, draw);
+    if (key === 'files') return XT.$('#x-file', cur.p).click();
     if (key === 'category' || key === 'payment' || key === 'client' || key === 'merchant') {
       var col = {category: 'categories', payment: 'payments', client: 'clients', merchant: 'merchants'}[key];
       var field = {category: 'categoryId', payment: 'paymentId', client: 'clientId', merchant: 'merchantId'}[key];
       return Pickers.list({
         col: col,
         current: f[field],
+        defaultFor: key === 'merchant' ? null : {entityId: f.entityId, key: field},
         onPick: function (rec) {
           f[field] = rec ? rec.id : null;
           if (key === 'merchant') {
@@ -769,7 +815,8 @@
         if (f.docType === 'none' && f.docs.length) f.docType = 'receipt';
         draw();
         var s = Store.settings();
-        if (s.ocrConsent && s.ocrAuto !== false && f.docs.length && f.gross === null) readNow();
+        var fresh = f.gross === null || !f.touched.amount;
+        if (f.docs.length && fresh && s.ocrAuto !== false && (s.ocrConsent || !s.ocrAsked)) readNow();
       });
   }
   function removeFile(i) {
