@@ -472,8 +472,13 @@
         var content = (r.data && r.data.content) || [];
         Ask.msgs.push({role: 'assistant', content: content});
         var results = [];
+        // text said on the way to a tool call ("I'll use 1 Jan to 5 Dec…") is a quiet working note, not an answer
+        var working = content.some(function (b) {
+          return b.type === 'tool_use';
+        });
         content.forEach(function (b) {
-          if (b.type === 'text' && b.text.trim()) Ask.items.push({role: 'assistant', text: b.text});
+          if (b.type === 'text' && b.text.trim())
+            Ask.items.push({role: working ? 'working' : 'assistant', text: b.text});
           if (b.type !== 'tool_use') return;
           var out;
           try {
@@ -521,6 +526,20 @@
     var num = function (c) {
       return /^[−\-–]?[£$€]?[\d,.]+%?$/.test(c.replace(/<\/?b>/g, ''));
     };
+    // a column is numeric when most of its body cells are numbers; its heading then lines up on the right too
+    var numCol = (cells[0] || []).map(function (_, j) {
+      var body = cells.slice(1).filter(function (r) {
+        return r[j];
+      });
+      return (
+        body.length > 0 &&
+        body.filter(function (r) {
+          return num(r[j]);
+        }).length *
+          2 >
+          body.length
+      );
+    });
     return (
       '<div class="tbl-wrap"><table class="ask-t">' +
       cells
@@ -529,11 +548,11 @@
           return (
             '<tr>' +
             r
-              .map(function (c) {
+              .map(function (c, j) {
                 return (
                   '<' +
                   tag +
-                  (num(c) ? ' class="n"' : '') +
+                  (numCol[j] ? ' class="n"' : '') +
                   '>' +
                   c.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') +
                   '</' +
@@ -697,6 +716,7 @@
           esc(it.text) +
           '</div>';
       else if (it.role === 'assistant') h += '<div class="bubble ai">' + md(it.text) + '</div>';
+      else if (it.role === 'working') h += '<p class="ask-working">' + esc(it.text) + '</p>';
       else if (it.role === 'note') h += '<p class="small msg">' + esc(it.text) + '</p>';
       else if (it.role === 'card') h += cardHtml(it.card, i);
     });

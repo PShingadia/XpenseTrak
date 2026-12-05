@@ -1446,3 +1446,12 @@ input[type='file']::file-selector-button {
   display: inline-block;
   padding: 6px 0;
 }
+
+.ask-working {
+  margin: 2px 6px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ask-t th.n {
+  text-align: right;
+}
