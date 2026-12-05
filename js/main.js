@@ -4,7 +4,7 @@
    (/documents/<id>, turned into ?doc=<id> by 404.html). */
 (function () {
   'use strict';
-  window.XT_VERSION = 'v1';
+  window.XT_VERSION = 'v2';
   var $ = XT.$;
   var renderTimer = null;
 
@@ -103,7 +103,15 @@
         var seeded = false;
         if (Store.isEmpty()) {
           if (!ok) {
-            $('#main').innerHTML = '<div class="empty">Connect to the internet once to set up Xpense Trak.</div>';
+            // say what actually went wrong: no signal, or a cloud problem (e.g. the setup SQL not run yet)
+            var why =
+              Store.status === 'error'
+                ? XT.esc(Store.statusMsg)
+                : 'Connect to the internet once to set up Xpense Trak.';
+            $('#main').innerHTML =
+              '<div class="empty">' +
+              why +
+              '<br><br><button class="btn" onclick="location.reload()">Try Again</button></div>';
             return;
           }
           XT.seed();

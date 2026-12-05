@@ -26,6 +26,8 @@ create policy "xpense own rows: add" on public.xpense_docs for insert to authent
 create policy "xpense own rows: change" on public.xpense_docs for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "xpense own rows: remove" on public.xpense_docs for delete to authenticated using (user_id = auth.uid());
 revoke all on public.xpense_docs from anon;
+-- the signed-in role needs table rights as well as the row rules above (newer projects don't grant them by default)
+grant select, insert, update, delete on public.xpense_docs to authenticated;
 
 -- 2. private receipt files --------------------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -51,6 +53,7 @@ create table if not exists public.xpense_usage (
 alter table public.xpense_usage enable row level security;
 drop policy if exists "xpense usage: read own" on public.xpense_usage;
 create policy "xpense usage: read own" on public.xpense_usage for select to authenticated using (user_id = auth.uid());
+grant select on public.xpense_usage to authenticated;
 
 -- take one from today's allowance (London day); returns the new count, or -1 when the limit is reached
 create or replace function public.xpense_take(p_limit int)
