@@ -181,23 +181,38 @@
   }
 
   // ---- what a brand-new account starts with (stable ids, so two devices seeding at once agree) ----
+  // the categories Pravin uses (from his XpenseTracker list), in his order
   var CATS = [
-    ['travel', 'Travel', '🚆', '#5b8def'],
-    ['fuel', 'Fuel', '⛽', '#e8833a'],
-    ['parking', 'Parking & Tolls', '🅿️', '#7c8db0'],
-    ['subsistence', 'Meals & Subsistence', '🍽️', '#e0566b'],
-    ['accommodation', 'Accommodation', '🏨', '#9b6ee8'],
-    ['office', 'Office Supplies', '📎', '#3fb6a8'],
-    ['software', 'Software & Subscriptions', '💻', '#4c9ee8'],
-    ['phone', 'Phone & Internet', '📱', '#36b37e'],
-    ['equipment', 'Equipment', '🖥️', '#6c7ae0'],
-    ['professional', 'Professional Fees', '⚖️', '#b07c3f'],
-    ['training', 'Training & Books', '📚', '#d4a72c'],
+    ['airfare', 'Airfare', '✈️', '#5b8def'],
+    ['bicycle-costs', 'Bicycle Costs', '🚲', '#57b85a'],
+    ['books', 'Books', '📚', '#d4a72c'],
+    ['breakfast', 'Breakfast', '🥐', '#e8a33a'],
+    ['bus', 'Bus', '🚌', '#e85d5d'],
+    ['business-meal', 'Business Meal', '🍽️', '#e0566b'],
+    ['car-rental', 'Car Rental', '🚗', '#4c9ee8'],
+    ['charity', 'Charity', '🎗️', '#e85d9c'],
+    ['clothing', 'Clothing', '👔', '#6c7ae0'],
+    ['coffee', 'Coffee', '☕', '#a0703f'],
+    ['dinner', 'Dinner', '🍲', '#d9653b'],
+    ['drinks', 'Drinks', '🍷', '#b0416b'],
+    ['gifts', 'Gifts', '🎁', '#c46ad6'],
+    ['incidentals', 'Incidentals', '🧾', '#8a94a6'],
+    ['insurance', 'Insurance', '🛡️', '#3f7fb0'],
+    ['internet-charges', 'Internet Charges', '🌐', '#36b37e'],
+    ['legal', 'Legal', '⚖️', '#b07c3f'],
+    ['lodging', 'Lodging', '🏨', '#9b6ee8'],
+    ['lunch', 'Lunch', '🥪', '#e8833a'],
+    ['medical', 'Medical', '🩺', '#e05656'],
+    ['motor-repairs', 'Motor Repairs', '🔧', '#7c8db0'],
+    ['office-refurbishment', 'Office Refurbishment', '🛠️', '#c98b5b'],
+    ['office-supplies', 'Office Supplies', '📎', '#3fb6a8'],
+    ['other', 'Other', '📦', '#8a94a6'],
+    ['parking', 'Parking', '🅿️', '#5b7fbf'],
     ['postage', 'Postage', '✉️', '#a3a3a3'],
-    ['marketing', 'Marketing', '📣', '#e85d9c'],
-    ['groceries', 'Groceries', '🛒', '#57b85a'],
-    ['household', 'Household', '🏠', '#c98b5b'],
-    ['other', 'Other', '🧾', '#8a94a6']
+    ['subsistence', 'Subsistence', '🍴', '#d4704f'],
+    ['telephone', 'Telephone', '📱', '#36a3b3'],
+    ['taxi', 'Taxi', '🚕', '#e3b505'],
+    ['train', 'Train', '🚆', '#5b8def']
   ];
   var PAYS = ['Business Debit Card', 'Business Credit Card', 'Personal Card', 'Cash', 'Bank Transfer'];
   // VAT-01 reference codes; rates are effective-dated versions
@@ -292,7 +307,7 @@
   function makeLog(entityId, start, end, name, status) {
     var e = get('entities', entityId);
     var l = {
-      name: name || (e ? e.name : 'Expenses') + ' – ' + Money.monthLabel(start),
+      name: name || (e ? e.name : 'Expenses') + ' - ' + Money.monthLabel(start),
       entityId: entityId,
       group: e && e.type === 'personal' ? 'Personal' : 'Business',
       start: start,
@@ -349,6 +364,7 @@
     logExpenses: logExpenses,
     logTotal: logTotal,
     seed: seed,
+    CATS: CATS,
     vatRateOn: vatRateOn,
     logId: logId,
     makeLog: makeLog,

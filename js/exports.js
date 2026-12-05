@@ -147,12 +147,34 @@
     return id;
   }
 
+  // Title and period for the claim sheet: the log's, or the business (or "Expenses") and the dates
+  function claimMeta(f, t) {
+    var full = function (iso) {
+      return +iso.slice(8, 10) + ' ' + Money.MONTHS[+iso.slice(5, 7) - 1] + ' ' + iso.slice(0, 4);
+    };
+    var l = f.basis === 'log' ? XT.get('logs', f.logId) : null;
+    var from = l ? l.start : f.from,
+      to = l ? l.end : f.to;
+    var title = l
+      ? l.name
+      : (f.entityId ? XT.nameOf('entities', f.entityId) : 'Expenses') +
+        ' - ' +
+        (from.slice(0, 7) === to.slice(0, 7) ? Money.monthLabel(from) : full(from) + ' to ' + full(to));
+    return {title: title, period: full(from) + ' - ' + full(to), totalMinor: t.gross};
+  }
+  function claimFile(f, list, t) {
+    var m = claimMeta(f, t);
+    return {
+      name: 'Expenses ' + m.title.replace(/[^A-Za-z0-9 ._-]+/g, '') + '.csv',
+      data: Csv.claimCsv(sorted(list), m, ctx(false))
+    };
+  }
   function csvOnly(f) {
     var list = select(f);
     var t = Money.totals(list);
-    var data = Csv.expensesCsv(sorted(list), ctx(false));
+    var c = claimFile(f, list, t);
     record(f, list, t, 'csv');
-    return deliver(fileStem(f) + '.csv', data, 'text/csv;charset=utf-8');
+    return deliver(c.name, c.data, 'text/csv;charset=utf-8');
   }
   function sorted(list) {
     return list.slice().sort(function (a, b) {
@@ -200,6 +222,7 @@
           throw new Error('These files couldn’t be fetched or checked, so the ZIP wasn’t made: ' + failed.join('; '));
         var manifestId = Money.uuid();
         var csvs = [
+          [claimFile(f, list, t).name, Csv.claimCsv(list, claimMeta(f, t), c)],
           ['expenses.csv', Csv.expensesCsv(list, c)],
           ['documents.csv', Csv.documentsCsv(list, c)],
           ['vat_breakdown.csv', Csv.vatCsv(list, c)],
@@ -364,10 +387,10 @@
       h +=
         '<div class="btns"><button class="btn" data-do="csv"' +
         (list.length ? '' : ' disabled') +
-        '>Download CSV</button><button class="btn primary" data-do="zip"' +
+        '>Download Claim CSV</button><button class="btn primary" data-do="zip"' +
         (list.length ? '' : ' disabled') +
         '>CSV + Receipts ZIP</button></div><p id="ex-msg" class="muted small" role="status"></p>' +
-        '<p class="muted small">The CSV links (DocumentURL) open the original after you sign in. The ZIP has the originals inside, so your accountant needs no account; share it securely.</p>';
+        '<p class="muted small">The Claim CSV has the same layout as your reclaim workbook (rows 1–6 and the columns), to paste straight in; its receipt links open the original after you sign in. The ZIP adds the full accountant CSVs and the original receipts, so your accountant needs no account; share it securely.</p>';
       if (f.basis === 'log') {
         var lg = XT.get('logs', f.logId);
         if (lg && lg.status === 'active' && lg.end < Money.monthStart(today))

@@ -21,6 +21,8 @@ taken and what's still open.
   checked (`Files.upload`).
 - Archived logs are hidden from Current Logs and pickers, are read-only, and still count in Analytics. Archiving and
   moving never delete anything; moving changes `logId` only.
+- The Claim CSV (`Csv.claimCsv`) must match the reclaim workbook exactly: rows 1–6 and the column headings on row 6.
+  Pravin pastes it into his workbook, so don't change its layout without asking.
 - `Exports.select()` is the one query behind exports, analytics and drill-downs. Keep it that way, so totals agree.
 - All UI text is in Title Case (VAT, CSV, PDF, GBP and names stay as they are).
 - Every change goes through `Store.put(col, id, data, action, reason)`, which writes the audit trail. Delete or

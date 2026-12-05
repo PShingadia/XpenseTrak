@@ -131,7 +131,7 @@ function t(name, fn) {
 t('first launch: Current Logs shows this month’s logs only, seeded lists', async ({page, h}) => {
   eq(await h.text('.head h1'), 'Current Logs');
   const names = await page.locator('.logcard .name').allInnerTexts();
-  ok(names.includes('AM Ltd – December 2026') && names.includes('Personal – December 2026'), 'December logs: ' + names);
+  ok(names.includes('AM Ltd - December 2026') && names.includes('Personal - December 2026'), 'December logs: ' + names);
   eq(await page.evaluate(() => Store.all('vatcodes').length), 7);
   ok((await page.evaluate(() => Store.all('categories').length)) >= 10);
   await shot(page, '01-current-logs');
@@ -157,12 +157,20 @@ t('AT-03 + VAT-04: £120 (20%) + £30 − £10 refund = £140 on the log, CSV an
   await h.tap('[data-export]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-do="csv"]')]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
-  const rows = csv.trim().split('\r\n');
-  eq(rows.length, 4, 'header + one row per expense');
-  const gi = rows[0].replace('﻿', '').split(',').indexOf('Gross');
-  const sum = rows.slice(1).reduce((s, r) => s + Number(r.split(',')[gi]), 0);
-  eq(Math.round(sum * 100), 14000, 'CSV gross reconciles');
-  eq(dl.suggestedFilename(), 'expenses_2026-12_AMLtd.csv');
+  const rows = csv.replace('\ufeff', '').trim().split('\r\n');
+  eq(rows[0], 'AM Ltd - December 2026');
+  eq(rows[1], '1 December 2026 - 31 December 2026');
+  eq(rows[2], 'Total: £ 140.00');
+  eq(rows[5], 'Date,Merchant,Description,Currency,Category,Payment,Receipt - Excel Link,Amount,VAT,Cost');
+  eq(rows.length, 6 + 3 + 2, 'headings, three expenses, a blank row and the totals');
+  eq(rows[rows.length - 1], ',,,,,,,140.00,18.33,121.67', 'totals (the refund carries its 20% VAT)');
+  ok(
+    /^05\/12\/2026,Trainline,,GBP,,MasterCard,"=HYPERLINK\(""http[^"]+\/documents\/[0-9a-f-]{36}"",""Receipt_2026-12-05_120\.00""\)",120\.00,20\.00,100\.00$/.test(
+      rows[6]
+    ),
+    'row with receipt link: ' + rows[6]
+  );
+  eq(dl.suggestedFilename(), 'Expenses AM Ltd - December 2026.csv');
   await shot(page, '06-export');
   await h.panelBack();
   await page.goto(url + '/#/analytics');
@@ -320,7 +328,7 @@ t('AT-LOG-01: January launch makes one January log; archive and restore December
   );
   eq(jan, 1, 'one January log');
   ok(
-    (await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd – December 2026'),
+    (await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd - December 2026'),
     'December not archived automatically'
   );
   ok((await page.locator('.banner', {hasText: 'has ended'}).count()) >= 1, 'prompt to close December');
@@ -338,12 +346,12 @@ t('AT-LOG-01: January launch makes one January log; archive and restore December
   await h.ok();
   await page.waitForTimeout(200);
   ok(
-    !(await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd – December 2026'),
+    !(await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd - December 2026'),
     'hidden from Current Logs'
   );
   await page.goto(url + '/#/archive');
   await page.waitForSelector('.logcard');
-  ok((await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd – December 2026'), 'in Archive');
+  ok((await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd - December 2026'), 'in Archive');
   await shot(page, '08-archive');
   await page.click('[data-log="log-ent-amltd-2026-12"]');
   // read-only: opening an expense offers no Save
@@ -436,7 +444,7 @@ t(
     await page.click('#pk-list [data-add]');
     ok((await h.text('[data-row="merchant"] .val')).includes('Wagamama'));
     await page.click('[data-row="category"]');
-    await page.fill('#pk-q', 'Meals');
+    await page.fill('#pk-q', 'Business Meal');
     await page.locator('#pk-list [data-id]').first().click();
     // description: type, favourite, then append another
     await page.click('[data-row="description"]');
@@ -524,7 +532,7 @@ t(
       Store.put('settings', 'owner', s);
       const l = 'log-ent-amltd-2026-12';
       [
-        ['a1', '2026-12-02', 4500, 'cat-travel'],
+        ['a1', '2026-12-02', 4500, 'cat-train'],
         ['a2', '2026-12-03', 1250, null]
       ].forEach(([id, d, g, c]) =>
         Store.put('expenses', id, {
@@ -566,7 +574,7 @@ t(
                   total: 24,
                   merchant: 'Shell',
                   description: 'Fuel',
-                  category: 'Fuel',
+                  category: 'Motor Repairs',
                   payment: 'Cash',
                   vat: [{ratePercent: 20, net: 20, vat: 4, gross: 24}]
                 }
@@ -581,7 +589,7 @@ t(
                 id: 't3',
                 name: 'propose_changes',
                 input: {
-                  changes: [{expense_id: 'a2', field: 'category', value: 'Meals & Subsistence', reason: 'Pret is food'}]
+                  changes: [{expense_id: 'a2', field: 'category', value: 'Business Meal', reason: 'Pret is food'}]
                 }
               }
             ]
@@ -626,7 +634,7 @@ t(
     await page.waitForSelector('[data-ch$=":yes"]');
     eq(await page.evaluate(() => Store.get('expenses', 'a2').categoryId), null, 'unchanged before Accept');
     await page.click('[data-ch$=":yes"]');
-    eq(await page.evaluate(() => Store.get('expenses', 'a2').categoryId), 'cat-subsistence');
+    eq(await page.evaluate(() => Store.get('expenses', 'a2').categoryId), 'cat-business-meal');
     ok(
       await page.evaluate(() =>
         Store.all('audit').some(a => a.id === 'a2' && /Assistant: Pret is food/.test(a.reason))
@@ -736,7 +744,7 @@ t('import from an XpenseTracker CSV: logs by month, duplicates skipped, missing 
     oct: Store.get('logs', 'log-ent-amltd-2026-10').status,
     vat: Store.all('expenses').find(e => e.grossMinor === 12000).allocations[0].codeId,
     missing: Store.all('expenses').filter(e => e.evidence === 'missing').length,
-    merchants: Store.all('merchants').length
+    merchants: Store.all('merchants').filter(m => m.name === 'Tesco' || m.name === 'Apple').length
   }));
   eq(r.oct, 'archived', 'past months archived');
   eq(r.vat, 'vat-S', '£20 on £120 recognised as 20%');

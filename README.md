@@ -34,7 +34,7 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/store.js` | Data layer: a device copy in IndexedDB synced to `xpense_docs`, an offline queue and the audit trail. |
 | `js/files.js` | Originals: SHA-256, kept on the device until uploaded and checked, permanent links, scaled copies for reading. |
 | `js/core.js` | Page helpers, dialogs, panels, look-ups, the first-run lists, the monthly roll-over, the router helper. |
-| `js/starter.js` | Starting lists (your clients and descriptions), added once without duplicates. |
+| `js/starter.js` | Starting lists from the 2026 reclaim workbooks (merchants, descriptions, clients, MasterCard), the category list, log names; added once without duplicates. |
 | `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description, Quick Template) and merchant defaults. |
 | `js/vat.js` | The VAT editor: one or more rates, from the document or calculated. |
 | `js/reading.js` | Read With Claude: opt-in, fills the form, checks the arithmetic and highlights uncertain values. |
@@ -83,6 +83,9 @@ The scripts are plain JavaScript with no build step. Each one adds a single glob
 - **Logs:** on the first launch in a new month, each business with monthly logs gets the new month's log. The id is
   fixed (`log-<entity>-<YYYY-MM>`), so two devices can't create two copies. Nothing is archived without being asked.
   Archiving only changes the status. Moving an expense changes its `logId` and nothing else.
+- **Claim CSV:** the Export screen's CSV has exactly the layout of the reclaim workbooks (rows 1–3 title, period and
+  total; row 6 headings Date … Cost; a totals row), so it pastes straight in. Receipt links are Excel `HYPERLINK`
+  formulas to the permanent document link. The full 35-column accountant CSV is in the ZIP.
 - **Two report bases:** *Log basis* takes everything in a log, including expenses moved in with their original dates.
   *Date basis* goes by transaction date across every log, so nothing is counted twice.
 - **Safety:** every change is written to the `audit` collection with what it was before and after. Deleting asks

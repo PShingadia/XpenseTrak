@@ -229,6 +229,67 @@
     );
   }
 
+  // ---- the claim sheet: the layout of Pravin's reclaim workbooks, to paste straight in ----
+  // Rows 1–3: title, period, "Total: £ 1,234.56"; rows 4–5 blank; row 6 the headings; then one row per expense
+  // (oldest first), a blank row and the totals. Receipt is an Excel link to the original, named
+  // Receipt_<date>_<amount>. Cost = Amount − VAT. Unknown VAT is blank (Cost is then the Amount).
+  var CLAIM_HEADER = [
+    'Date',
+    'Merchant',
+    'Description',
+    'Currency',
+    'Category',
+    'Payment',
+    'Receipt - Excel Link',
+    'Amount',
+    'VAT',
+    'Cost'
+  ];
+  function thousands(minor) {
+    var neg = minor < 0,
+      v = Math.abs(minor);
+    return (
+      (neg ? '-' : '') +
+      String(Math.floor(v / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') +
+      '.' +
+      String(v % 100).padStart(2, '0')
+    );
+  }
+  function ukDate(iso) {
+    return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+  }
+  // meta: {title, period, totalMinor}; ctx as for expensesCsv
+  function claimCsv(list, meta, ctx) {
+    var rows = [[meta.title], [meta.period], ['Total: £ ' + thousands(meta.totalMinor)], [], [], CLAIM_HEADER];
+    var sum = {a: 0, v: 0, c: 0};
+    list.forEach(function (e) {
+      var docs = ctx.docs(e);
+      var label =
+        'Receipt_' + e.date + '_' + money(e.grossMinor) + (docs.length > 1 ? ' (+' + (docs.length - 1) + ')' : '');
+      var link = docs.length ? '=HYPERLINK("' + ctx.link(docs[0].id) + '","' + label + '")' : '';
+      var vat = e.vatMinor === null || e.vatMinor === undefined ? null : e.vatMinor;
+      var cost = e.grossMinor - (vat || 0);
+      sum.a += e.grossMinor;
+      sum.v += vat || 0;
+      sum.c += cost;
+      rows.push([
+        ukDate(e.date),
+        text(e.merchantName),
+        text(e.description),
+        e.currency || 'GBP',
+        text(ctx.name('categories', e.categoryId)),
+        text(ctx.name('payments', e.paymentId)),
+        link,
+        money(e.grossMinor),
+        money(vat),
+        money(cost)
+      ]);
+    });
+    rows.push([]);
+    rows.push(['', '', '', '', '', '', '', money(sum.a), money(sum.v), money(sum.c)]);
+    return toCsv(rows[0], rows.slice(1));
+  }
+
   // ---- ZIP (stored) ----
   var CRC = (function () {
     var t = new Uint32Array(256);
@@ -356,6 +417,8 @@
     linesCsv: linesCsv,
     documentsCsv: documentsCsv,
     summaryCsv: summaryCsv,
+    claimCsv: claimCsv,
+    CLAIM_HEADER: CLAIM_HEADER,
     crc32: crc32,
     zip: zip,
     parse: parse

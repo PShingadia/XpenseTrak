@@ -213,3 +213,57 @@ test('ZIP: stored entries with correct CRC-32', () => {
   assert.equal(dv.getUint32(z.length - 22, true), 0x06054b50);
   assert.equal(dv.getUint16(z.length - 22 + 10, true), 2);
 });
+
+test('claim CSV: the reclaim workbook layout (rows 1–6, columns, totals)', () => {
+  const list = [
+    {
+      id: 'x1',
+      date: '2026-05-01',
+      merchantName: 'The Foresters',
+      description: 'Client Meal',
+      currency: 'GBP',
+      categoryId: 'bm',
+      paymentId: 'mc',
+      grossMinor: 3009,
+      vatMinor: 502,
+      docIds: ['d1']
+    },
+    {
+      id: 'x2',
+      date: '2026-05-06',
+      merchantName: 'Zafari',
+      description: 'Personal Development',
+      currency: 'GBP',
+      categoryId: 'ot',
+      paymentId: 'mc',
+      grossMinor: 109200,
+      vatMinor: 0,
+      docIds: []
+    }
+  ];
+  const c = Object.assign({}, ctx, {
+    name: (col, id) => ({bm: 'Business Meal', ot: 'Other', mc: 'MasterCard'})[id] || ''
+  });
+  const rows = Csv.claimCsv(
+    list,
+    {title: 'AM Ltd - May 2026', period: '1 May 2026 - 31 May 2026', totalMinor: 112209},
+    c
+  )
+    .replace('\ufeff', '')
+    .split('\r\n');
+  assert.deepEqual(rows.slice(0, 6), [
+    'AM Ltd - May 2026',
+    '1 May 2026 - 31 May 2026',
+    '"Total: £ 1,122.09"' /* quoted: it holds a comma; Excel shows it unquoted */,
+    '',
+    '',
+    Csv.CLAIM_HEADER.join(',')
+  ]);
+  assert.equal(
+    rows[6],
+    '01/05/2026,The Foresters,Client Meal,GBP,Business Meal,MasterCard,"=HYPERLINK(""https://example.test/app/documents/d1"",""Receipt_2026-05-01_30.09"")",30.09,5.02,25.07'
+  );
+  assert.equal(rows[7], '06/05/2026,Zafari,Personal Development,GBP,Other,MasterCard,,1092.00,0.00,1092.00');
+  assert.equal(rows[8], '');
+  assert.equal(rows[9], ',,,,,,,1122.09,5.02,1117.07');
+});
