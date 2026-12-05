@@ -148,7 +148,8 @@
       entityId: f.entityId,
       status: status,
       date: f.date,
-      docType: f.docType,
+      docType:
+        f.docType === 'credit' ? 'credit' : f.docs.length ? (f.docType === 'invoice' ? 'invoice' : 'receipt') : 'none',
       merchantId: f.merchantId,
       merchantName: f.merchantName,
       supplierVatNumber: f.supplierVatNumber || '',
@@ -343,6 +344,8 @@
     if (!ro)
       h +=
         '<button class="btn scan-btn" id="x-scan" type="button">📷 Scan Receipt or Invoice</button>' +
+        '<input type="file" id="x-cam" accept="image/*" capture="environment" hidden>' +
+        '<input type="file" id="x-lib" accept="image/*" multiple hidden>' +
         '<input type="file" id="x-file" accept="image/*,application/pdf,.heic,.pdf" multiple hidden>';
     if (f.docs.length && !ro)
       h += '<button class="btn wide" id="x-read" type="button" style="margin:-4px 0 12px">✨ Read With Claude</button>';
@@ -403,7 +406,15 @@
           : 'None',
       !!(f.merchantId || f.merchantName)
     );
-    h += row('receipt', 'Receipt', DOC_TYPES[f.docType] + (f.invoiceNumber ? ' · ' + f.invoiceNumber : ''), true);
+    h += row('refund', 'Refund', '', true, {
+      html:
+        '<span class="val">' +
+        (f.docType === 'credit' ? 'Money Back (Negative)' : 'No') +
+        '</span><input type="checkbox" class="switch" id="x-refund" aria-label="Refund"' +
+        (f.docType === 'credit' ? ' checked' : '') +
+        (ro ? ' disabled' : '') +
+        '>'
+    });
     h +=
       '<div class="frow" data-row="files"><span class="lbl">Files</span><span class="val' +
       (f.docs.length ? ' set' : '') +
@@ -471,6 +482,7 @@
           '<button class="row" data-act="move"><span class="main t">Move to Log</span><span class="chev">›</span></button>';
       if (!ro)
         h +=
+          '<button class="row" data-act="numbers"><span class="main t">Receipt Numbers</span><span class="chev">›</span></button>' +
           '<button class="row" data-act="tpl"><span class="main t">Save as Quick Template</span><span class="chev">›</span></button>';
       if (!ro && f.status !== 'void')
         h +=
@@ -481,7 +493,7 @@
         '<button class="row" data-act="details"><span class="main t">Details &amp; History</span><span class="chev">›</span></button></div>';
     } else if (!ro) {
       h +=
-        '<div class="list" style="margin-top:12px"><button class="row" data-act="tpl"><span class="main t">Save as Quick Template</span><span class="chev">›</span></button></div>';
+        '<div class="list" style="margin-top:12px"><button class="row" data-act="numbers"><span class="main t">Receipt Numbers</span><span class="chev">›</span></button><button class="row" data-act="tpl"><span class="main t">Save as Quick Template</span><span class="chev">›</span></button></div>';
     }
     XT.$('.panel-body', p).innerHTML = h;
     // thumbnails of photos
@@ -537,9 +549,13 @@
         draw();
       }
       if (t.id === 'x-fx') draw();
-      if (t.id === 'x-file') {
+      if (t.id === 'x-file' || t.id === 'x-cam' || t.id === 'x-lib') {
         addFiles(t.files);
         t.value = '';
+      }
+      if (t.id === 'x-refund') {
+        f.docType = t.checked ? 'credit' : 'receipt';
+        draw();
       }
     });
     // drag and drop files on Windows
@@ -566,7 +582,7 @@
         return Files.open(cur.f.docs[+el.dataset.doc]).catch(function (e) {
           XT.toast('Couldn’t open the file: ' + e.message);
         });
-      if (el.id === 'x-scan') return XT.$('#x-file', p).click();
+      if (el.id === 'x-scan') return chooseSource();
       if (el.id === 'x-read') return readNow();
       if (el.id === 'x-draft') return save('draft');
       if (el.id === 'x-save') return save('confirmed');
@@ -613,7 +629,12 @@
       );
     }
     if (key === 'vat') return VatForm.open(f, draw);
-    if (key === 'files') return XT.$('#x-file', cur.p).click();
+    if (key === 'files') return chooseSource();
+    if (key === 'refund') {
+      var sw = XT.$('#x-refund', cur.p);
+      sw.checked = !sw.checked;
+      return sw.dispatchEvent(new Event('change', {bubbles: true}));
+    }
     if (key === 'category' || key === 'payment' || key === 'client' || key === 'merchant') {
       var col = {category: 'categories', payment: 'payments', client: 'clients', merchant: 'merchants'}[key];
       var field = {category: 'categoryId', payment: 'paymentId', client: 'clientId', merchant: 'merchantId'}[key];
@@ -642,15 +663,32 @@
           draw();
         }
       });
-    if (key === 'receipt') return receiptEditor();
+
     if (key === 'template') return pickTemplate();
   }
 
-  // ---- Receipt type and invoice number ----
-  function receiptEditor() {
+  // ---- where the receipt comes from: camera, photo library, or a saved / emailed file ----
+  function chooseSource() {
+    // a computer has no camera sheet: go straight to choosing a file (or drag one in)
+    if (window.matchMedia && matchMedia('(pointer: fine)').matches) return XT.$('#x-file', cur.p).click();
+    XT.actionSheet(
+      'Add Receipt or Invoice',
+      [
+        {label: '📷 Take Photo', value: 'x-cam'},
+        {label: '🖼️ Photo Library', value: 'x-lib'},
+        {label: '📄 Saved or Emailed File', value: 'x-file'}
+      ],
+      'Emailed receipt? In Mail, tap the attachment, then Share › Save to Files, and choose it here.'
+    ).then(function (id) {
+      if (id && cur) XT.$('#' + id, cur.p).click();
+    });
+  }
+
+  // ---- receipt / invoice number and supplier VAT number (Claude fills them when it reads a receipt) ----
+  function numbersEditor() {
     var f = cur.f;
     var p = XT.panel({
-      title: 'Receipt',
+      title: 'Receipt Numbers',
       right: {
         label: 'Done',
         fn: function () {
@@ -661,33 +699,11 @@
         }
       },
       body:
-        '<div class="list">' +
-        Object.keys(DOC_TYPES)
-          .map(function (k) {
-            return (
-              '<button class="row' +
-              (k === f.docType ? ' sel' : '') +
-              '" data-t="' +
-              k +
-              '"><span class="main t">' +
-              DOC_TYPES[k] +
-              '</span>' +
-              (k === f.docType ? '<span class="chev">✓</span>' : '') +
-              '</button>'
-            );
-          })
-          .join('') +
-        '</div><label class="field"><span>Receipt / Invoice Number</span><input id="rc-inv" autocomplete="off" value="' +
+        '<label class="field"><span>Receipt / Invoice Number</span><input id="rc-inv" autocomplete="off" value="' +
         esc(f.invoiceNumber) +
         '"></label><label class="field"><span>Supplier VAT Number</span><input id="rc-vatno" autocomplete="off" value="' +
         esc(f.supplierVatNumber) +
-        '"></label><p class="muted small">An invoice here is evidence of an expense, not a bill to track. Refund / Credit Note records the amount as negative.</p>'
-    });
-    XT.onTap(p, '[data-t]', function (b) {
-      f.docType = b.dataset.t;
-      XT.$$('[data-t]', p).forEach(function (x) {
-        x.classList.toggle('sel', x === b);
-      });
+        '"></label><p class="muted small">Optional. Read With Claude fills these in from the receipt.</p>'
     });
   }
 
@@ -1081,6 +1097,7 @@
   function act(a) {
     var f = cur.f;
     if (a === 'tpl') return saveTemplate();
+    if (a === 'numbers') return numbersEditor();
     if (a === 'move')
       return Logs.pickMove([f.id], function () {
         XT.closePanel(cur.p);

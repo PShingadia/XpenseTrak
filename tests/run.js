@@ -63,9 +63,7 @@ function helpers(page) {
       if (o.date) (await page.fill('#x-date', o.date), await page.dispatchEvent('#x-date', 'change'));
       await page.fill('#x-amount', o.amount);
       if (o.credit) {
-        await page.click('[data-row="receipt"]');
-        await page.click('[data-t="credit"]');
-        await h.panelRight();
+        await page.click('[data-row="refund"]');
       }
       if (o.vat) {
         await page.click('[data-row="vat"]');
@@ -783,6 +781,16 @@ t(
     ok((await h.text('.dialog')).includes('Go Back to This Copy?'), 'asks first');
     await h.ok();
     await page.waitForSelector('.logcard');
+    // the add-receipt sheet offers camera, library and saved / emailed files
+    const pick = page.evaluate(() =>
+      XT.actionSheet('Add Receipt or Invoice', [
+        {label: 'Take Photo', value: 'x-cam'},
+        {label: 'Photo Library', value: 'x-lib'},
+        {label: 'Saved or Emailed File', value: 'x-file'}
+      ])
+    );
+    await page.locator('.sheet .btn', {hasText: 'Saved or Emailed File'}).click();
+    eq(await pick, 'x-file');
     // links have no underline
     await page.goto(url + '/#/archive');
     await page.waitForSelector('.head');

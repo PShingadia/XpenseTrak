@@ -146,6 +146,32 @@
     });
   }
 
+  // ---- action sheet: a short list of choices from the bottom; resolves the chosen value, or null ----
+  function actionSheet(title, options, note) {
+    return new Promise(function (res) {
+      var bg = document.createElement('div');
+      bg.className = 'dialog-bg sheet-bg';
+      bg.innerHTML =
+        '<div class="dialog sheet" role="dialog" aria-modal="true"><h3>' +
+        esc(title) +
+        '</h3>' +
+        options
+          .map(function (o, i) {
+            return '<button type="button" class="btn wide" data-i="' + i + '">' + esc(o.label) + '</button>';
+          })
+          .join('') +
+        (note ? '<p class="muted small">' + esc(note) + '</p>' : '') +
+        '<button type="button" class="btn ghost wide" data-i="-1">Cancel</button></div>';
+      document.body.appendChild(bg);
+      bg.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-i]');
+        if (!b && ev.target !== bg) return;
+        bg.remove();
+        res(b && b.dataset.i !== '-1' ? options[+b.dataset.i].value : null);
+      });
+    });
+  }
+
   // ---- full-screen panels (selectors, editors) stacked over the current screen ----
   var stack = [];
   // opts: {title, body (html), right: {label, fn}, onBack, cls}; returns the panel element
@@ -390,6 +416,7 @@
     onTap: onTap,
     toast: toast,
     confirmBox: confirmBox,
+    actionSheet: actionSheet,
     panel: panel,
     closePanel: closePanel,
     closeAllPanels: closeAllPanels,
