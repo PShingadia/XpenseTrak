@@ -43,6 +43,9 @@ taken and what's still open.
   More › Backup & Restore); plus the downloadable backup and its 7-day reminder.
 - Clean screens: no underlined links, Title Case, 44 px targets; cards, groups and section titles fold away
   (`XT.applyFolds`, remembered on the device).
+- Every selector (merchants, descriptions, categories, payments, clients) is one simple list, like a dropdown:
+  type to filter, tap to choose, swipe left to Edit or Delete (asks first, Undo), ＋ New (`Pickers.list`). No tabs
+  or stars. The VAT row shows the amount only.
 - Add a browser check for each new feature.
 
 ## How it's built

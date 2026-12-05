@@ -102,7 +102,7 @@
   }
 
   // ---- confirm: resolves true / the typed reason, or false ----
-  // opts: {title, text, ok, danger, reason: 'Reason label' (requires text), cancel}
+  // opts: {title, text, ok, danger, reason: 'Reason label' (requires text), value (its starting text), cancel}
   function confirmBox(opts) {
     return new Promise(function (res) {
       var bg = document.createElement('div');
@@ -115,7 +115,9 @@
         (opts.reason
           ? '<label class="field"><span>' +
             esc(opts.reason) +
-            '</span><input id="dlg-reason" autocomplete="off"></label>'
+            '</span><input id="dlg-reason" autocomplete="off" value="' +
+            esc(opts.value || '') +
+            '"></label>'
           : '') +
         '<div class="dialog-btns">' +
         (opts.cancel === false

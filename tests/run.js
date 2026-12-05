@@ -263,9 +263,9 @@ t('defaults: 20% VAT is worked out as you type; default payment and client; star
   eq(names, 'Alexander Mansell Ltd,MoD', 'starting clients');
   await h.tap('[data-log="log-ent-amltd-2026-12"]');
   await h.tap('#log-new');
-  ok((await h.text('[data-row="vat"] .val')).includes('£0.00 · 20%'), 'starts at 0 with the default rate');
+  eq(await h.text('[data-row="vat"] .val'), '£0.00', 'starts at 0');
   await page.fill('#x-amount', '500');
-  eq(await h.text('[data-row="vat"] .val'), '£83.33 · 20%', 'worked out from the amount');
+  eq(await h.text('[data-row="vat"] .val'), '£83.33', 'worked out at the default 20%');
   // pick Cash and make it the default for AM Ltd
   await page.click('[data-row="payment"]');
   await page.check('#pk-def');
@@ -489,7 +489,7 @@ t('AT-LOG-02/03: move £78 to January; log totals change, date-based December st
 });
 
 t(
-  'AT-UX-01..04: selectors keep the draft; merchant favourites; description append; templates copy no amounts',
+  'AT-UX-01..04: selectors keep the draft; type to filter; swipe to delete with Undo; templates copy no amounts',
   async ({page, h}) => {
     await h.tap('[data-log="log-ent-amltd-2026-12"]');
     await h.tap('#log-new');
@@ -503,15 +503,18 @@ t(
     await page.click('[data-row="category"]');
     await page.fill('#pk-q', 'Business Meal');
     await page.locator('#pk-list [data-id]').first().click();
-    // description: type, favourite, then append another
+    // description: type a new one, then pick it again by typing part of it
     await page.click('[data-row="description"]');
-    await page.fill('#ds-text', 'Client lunch');
-    await page.check('#ds-fav');
+    await page.fill('#pk-q', 'Client lunch');
     await h.panelRight();
+    eq(await h.text('[data-row="description"] .val'), 'Client lunch');
     await page.click('[data-row="description"]');
-    await page.click('[data-mode="append"]');
-    await page.locator('#ds-list .row').first().click();
-    eq(await h.text('[data-row="description"] .val'), 'Client lunch Client lunch', 'appended, not overwritten');
+    ok((await page.locator('#pk-list [data-id]').count()) >= 20, 'every description is listed');
+    await shot(page, '13-descriptions');
+    await page.fill('#pk-q', 'client l');
+    eq(await page.locator('#pk-list [data-id]').count(), 1, 'filtered as you type');
+    await page.locator('#pk-list [data-id]').first().click();
+    eq(await h.text('[data-row="description"] .val'), 'Client lunch');
     eq(await page.inputValue('#x-amount'), '45.60', 'amount kept');
     eq(await page.inputValue('#x-notes'), 'team lunch', 'notes kept');
     await shot(page, '04-new-expense');
@@ -526,12 +529,21 @@ t(
     eq(await page.inputValue('#x-amount'), '', 'no amount copied');
     ok((await h.text('[data-row="merchant"] .val')).includes('Wagamama'));
     eq(await page.locator('.thumb').count(), 0, 'no files copied');
-    // merchant star toggles favourite
+    // swipe a client left to delete it (asks first, Undo puts it back)
+    await page.click('[data-row="client"]');
+    await page.waitForTimeout(300);
+    const mod = await page.evaluate(() => Store.all('clients').find(c => c.name === 'MoD').id);
+    await swipe(page, '#pk-list [data-id="' + mod + '"]', -200);
+    await page.waitForTimeout(300);
+    await page.click('[data-del="' + mod + '"]');
+    ok((await h.text('.dialog')).includes('Delete MoD?'), 'asks first');
+    await h.ok();
+    eq(await page.locator('#pk-list [data-id="' + mod + '"]').count(), 0, 'gone from the list');
+    await page.click('#toast button');
+    eq(await page.locator('#pk-list [data-id="' + mod + '"]').count(), 1, 'Undo');
+    await h.panelBack();
     await page.click('[data-row="merchant"]');
-    await page.click('[data-tab="all"]');
-    await page.locator('#pk-list .star').first().click();
-    await page.click('[data-tab="fav"]');
-    eq(await page.locator('#pk-list [data-id]').count(), 1, 'favourite listed');
+    await page.waitForTimeout(300);
     await shot(page, '05-merchant-selector');
   }
 );

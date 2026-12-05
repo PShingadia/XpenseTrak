@@ -191,11 +191,7 @@
   }
   function vatSummary(f) {
     if (!f.allocs.length) return {text: 'Unknown', unknown: true};
-    if (f.gross === null && f.allocs.length === 1) {
-      var c0 = XT.get('vatcodes', f.allocs[0].codeId);
-      var r0 = c0 && c0.rated ? XT.vatRateOn(c0.id, f.date) : null;
-      return {text: Money.fmt(0, f.currency) + ' · ' + (r0 !== null ? r0 / 100 + '%' : c0 ? c0.name : '')};
-    }
+    if (f.gross === null && f.allocs.length === 1) return {text: Money.fmt(0, f.currency)};
     var vat = 0,
       unknown = false;
     f.allocs.forEach(function (a) {
@@ -207,7 +203,7 @@
       var c = XT.get('vatcodes', a.codeId);
       return c ? (c.rated ? a.rateBp / 100 + '%' : c.name) : '?';
     });
-    return {text: Money.fmt(vat, f.currency) + ' · ' + names.join(' + ')};
+    return {text: Money.fmt(vat, f.currency) + (f.allocs.length > 1 ? ' (' + names.join(' + ') + ')' : '')};
   }
 
   // ---- the form ----
