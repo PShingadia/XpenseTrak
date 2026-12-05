@@ -1,0 +1,359 @@
+/* Xpense Trak shared helpers: building the page safely, pop-ups (confirm, toast), full-screen panels, the router,
+   look-ups by id, the starting lists (seed) and the monthly roll-over of logs (spec LOG-01). */
+(function () {
+  'use strict';
+
+  // ---- page helpers ----
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  function $(sel, el) {
+    return (el || document).querySelector(sel);
+  }
+  function $$(sel, el) {
+    return Array.prototype.slice.call((el || document).querySelectorAll(sel));
+  }
+  // Swap a view container for an empty copy, so a re-render never stacks up old tap handlers
+  function fresh(el) {
+    var n = document.createElement(el.tagName);
+    n.className = el.className;
+    if (el.id) n.id = el.id;
+    el.replaceWith(n);
+    return n;
+  }
+  // Run fn when anything matching sel inside el is tapped
+  function onTap(el, sel, fn) {
+    el.addEventListener('click', function (ev) {
+      var t = ev.target.closest(sel);
+      if (t && el.contains(t)) fn(t, ev);
+    });
+  }
+
+  // ---- toast: a short message at the bottom, optionally with an action ----
+  var toastTimer;
+  function toast(msg, action, label) {
+    var el = $('#toast');
+    el.innerHTML =
+      '<span>' + esc(msg) + '</span>' + (action ? '<button type="button">' + esc(label || 'Undo') + '</button>' : '');
+    el.hidden = false;
+    if (action)
+      $('button', el).onclick = function () {
+        el.hidden = true;
+        action();
+      };
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(
+      function () {
+        el.hidden = true;
+      },
+      action ? 6000 : 3000
+    );
+  }
+
+  // ---- confirm: resolves true / the typed reason, or false ----
+  // opts: {title, text, ok, danger, reason: 'Reason label' (requires text), cancel}
+  function confirmBox(opts) {
+    return new Promise(function (res) {
+      var bg = document.createElement('div');
+      bg.className = 'dialog-bg';
+      bg.innerHTML =
+        '<div class="dialog" role="alertdialog" aria-modal="true"><h3>' +
+        esc(opts.title || 'Are You Sure?') +
+        '</h3>' +
+        (opts.text ? '<div class="dialog-text">' + opts.text + '</div>' : '') +
+        (opts.reason
+          ? '<label class="field"><span>' +
+            esc(opts.reason) +
+            '</span><input id="dlg-reason" autocomplete="off"></label>'
+          : '') +
+        '<div class="dialog-btns">' +
+        (opts.cancel === false
+          ? ''
+          : '<button type="button" class="btn ghost" data-v="0">' + esc(opts.cancel || 'Cancel') + '</button>') +
+        '<button type="button" class="btn ' +
+        (opts.danger ? 'danger' : 'primary') +
+        '" data-v="1">' +
+        esc(opts.ok || 'OK') +
+        '</button></div></div>';
+      document.body.appendChild(bg);
+      var inp = $('#dlg-reason', bg);
+      if (inp)
+        setTimeout(function () {
+          inp.focus();
+        }, 50);
+      onTap(bg, 'button', function (b) {
+        if (b.dataset.v === '1' && inp && !inp.value.trim()) {
+          inp.classList.add('bad');
+          inp.focus();
+          return;
+        }
+        bg.remove();
+        res(b.dataset.v === '1' ? (inp ? inp.value.trim() : true) : false);
+      });
+    });
+  }
+
+  // ---- full-screen panels (selectors, editors) stacked over the current screen ----
+  var stack = [];
+  // opts: {title, body (html), right: {label, fn}, onBack, cls}; returns the panel element
+  function panel(opts) {
+    var p = document.createElement('section');
+    p.className = 'panel ' + (opts.cls || '');
+    p.setAttribute('role', 'dialog');
+    p.innerHTML =
+      '<header class="bar"><button type="button" class="bar-btn back">‹ ' +
+      esc(opts.back || 'Back') +
+      '</button><h2>' +
+      esc(opts.title) +
+      '</h2>' +
+      (opts.right
+        ? '<button type="button" class="bar-btn right">' + esc(opts.right.label) + '</button>'
+        : '<span class="bar-btn"></span>') +
+      '</header><div class="panel-body">' +
+      (opts.body || '') +
+      '</div>';
+    document.body.appendChild(p);
+    stack.push(p);
+    document.body.classList.add('has-panel');
+    $('.back', p).onclick = function () {
+      if (opts.onBack && opts.onBack() === false) return;
+      closePanel(p);
+    };
+    if (opts.right)
+      $('.right', p).onclick = function () {
+        opts.right.fn(p);
+      };
+    requestAnimationFrame(function () {
+      p.classList.add('in');
+    });
+    return p;
+  }
+  function closePanel(p) {
+    p = p || stack[stack.length - 1];
+    if (!p) return;
+    stack.splice(stack.indexOf(p), 1);
+    p.remove();
+    if (!stack.length) document.body.classList.remove('has-panel');
+  }
+  function closeAllPanels() {
+    while (stack.length) closePanel();
+  }
+
+  // ---- look-ups ----
+  function get(col, id) {
+    return id ? Store.get(col, id) : null;
+  }
+  function nameOf(col, id, none) {
+    var r = get(col, id);
+    return r ? r.name : none === undefined ? '' : none;
+  }
+  function active(col) {
+    return Store.all(col)
+      .filter(function (r) {
+        return !r.archived;
+      })
+      .sort(function (a, b) {
+        return (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name));
+      });
+  }
+  function catIcon(id) {
+    var c = get('categories', id);
+    return c ? c.icon || '•' : '🧾';
+  }
+  function catColour(id) {
+    var c = get('categories', id);
+    return (c && c.colour) || '#8a94a6';
+  }
+  function logsActive() {
+    return Store.all('logs').filter(function (l) {
+      return l.status === 'active';
+    });
+  }
+  function logExpenses(logId, withVoid) {
+    return Store.all('expenses').filter(function (e) {
+      return e.logId === logId && (withVoid || e.status !== 'void');
+    });
+  }
+  function logTotal(logId) {
+    return Money.totals(logExpenses(logId)).gross;
+  }
+
+  // ---- what a brand-new account starts with (stable ids, so two devices seeding at once agree) ----
+  var CATS = [
+    ['travel', 'Travel', '🚆', '#5b8def'],
+    ['fuel', 'Fuel', '⛽', '#e8833a'],
+    ['parking', 'Parking & Tolls', '🅿️', '#7c8db0'],
+    ['subsistence', 'Meals & Subsistence', '🍽️', '#e0566b'],
+    ['accommodation', 'Accommodation', '🏨', '#9b6ee8'],
+    ['office', 'Office Supplies', '📎', '#3fb6a8'],
+    ['software', 'Software & Subscriptions', '💻', '#4c9ee8'],
+    ['phone', 'Phone & Internet', '📱', '#36b37e'],
+    ['equipment', 'Equipment', '🖥️', '#6c7ae0'],
+    ['professional', 'Professional Fees', '⚖️', '#b07c3f'],
+    ['training', 'Training & Books', '📚', '#d4a72c'],
+    ['postage', 'Postage', '✉️', '#a3a3a3'],
+    ['marketing', 'Marketing', '📣', '#e85d9c'],
+    ['groceries', 'Groceries', '🛒', '#57b85a'],
+    ['household', 'Household', '🏠', '#c98b5b'],
+    ['other', 'Other', '🧾', '#8a94a6']
+  ];
+  var PAYS = ['Business Debit Card', 'Business Credit Card', 'Personal Card', 'Cash', 'Bank Transfer'];
+  // VAT-01 reference codes; rates are effective-dated versions
+  var VATS = [
+    ['S', 'Standard', 2000],
+    ['R', 'Reduced', 500],
+    ['Z', 'Zero-Rated', 0],
+    ['E', 'Exempt', null],
+    ['O', 'Outside Scope', null],
+    ['N', 'No VAT Charged', null],
+    ['U', 'Unknown', null]
+  ];
+  function seed() {
+    var today = Money.todayIso();
+    Store.put(
+      'entities',
+      'ent-amltd',
+      {
+        name: 'AM Ltd',
+        type: 'business',
+        vatRegistered: true,
+        vatNumber: '',
+        currency: 'GBP',
+        fyStartMonth: 4,
+        monthlyLogs: true,
+        active: true
+      },
+      'create'
+    );
+    Store.put(
+      'entities',
+      'ent-personal',
+      {
+        name: 'Personal',
+        type: 'personal',
+        vatRegistered: false,
+        currency: 'GBP',
+        fyStartMonth: 4,
+        monthlyLogs: true,
+        active: true
+      },
+      'create'
+    );
+    CATS.forEach(function (c, i) {
+      Store.put(
+        'categories',
+        'cat-' + c[0],
+        {name: c[1], icon: c[2], colour: c[3], order: i, parentId: null},
+        'create'
+      );
+    });
+    PAYS.forEach(function (p, i) {
+      Store.put('payments', 'pay-' + i, {name: p, order: i, fav: i < 3}, 'create');
+    });
+    VATS.forEach(function (v, i) {
+      Store.put(
+        'vatcodes',
+        'vat-' + v[0],
+        {
+          code: v[0],
+          name: v[1],
+          order: i,
+          rated: v[2] !== null,
+          versions: v[2] === null ? [] : [{rateBp: v[2], from: '2011-01-04', to: null}],
+          active: true
+        },
+        'create'
+      );
+    });
+    Store.put(
+      'settings',
+      'owner',
+      {maxFileMB: 20, ocrConsent: false, ocrDailyCap: 10, logSort: 'date', lastLogId: null, seededAt: today},
+      'create'
+    );
+  }
+
+  // The rate a VAT code had on a date (spec VAT-01: effective-dated, never overwritten)
+  function vatRateOn(codeId, date) {
+    var c = get('vatcodes', codeId);
+    if (!c || !c.rated) return null;
+    var v = (c.versions || []).filter(function (x) {
+      return x.from <= date && (!x.to || x.to >= date);
+    })[0];
+    return v ? v.rateBp : null;
+  }
+
+  // ---- logs: default names and the monthly roll-over ----
+  function logId(entityId, month) {
+    return 'log-' + entityId + '-' + month.slice(0, 7);
+  }
+  function makeLog(entityId, start, end, name, status) {
+    var e = get('entities', entityId);
+    var l = {
+      name: name || (e ? e.name : 'Expenses') + ' – ' + Money.monthLabel(start),
+      entityId: entityId,
+      group: e && e.type === 'personal' ? 'Personal' : 'Business',
+      start: start,
+      end: end,
+      currency: (e && e.currency) || 'GBP',
+      status: status || 'active'
+    };
+    return l;
+  }
+  // On first launch in a new month: one log per monthly entity (idempotent by id). Never archives anything itself.
+  function rollover() {
+    var month = Money.monthStart(Money.todayIso()),
+      made = [];
+    Store.all('entities').forEach(function (e) {
+      if (!e.active || !e.monthlyLogs) return;
+      var id = logId(e.id, month);
+      if (Store.get('logs', id)) return;
+      Store.put('logs', id, makeLog(e.id, month, Money.monthEnd(month)), 'create', 'Monthly roll-over');
+      made.push(id);
+    });
+    return made;
+  }
+  // Active logs from earlier months that are ready to be closed
+  function closable() {
+    var month = Money.monthStart(Money.todayIso());
+    return logsActive().filter(function (l) {
+      return l.end < month;
+    });
+  }
+
+  // ---- routing: #/logs, #/archive, #/log/<id>, #/analytics, #/more ----
+  function go(hash) {
+    if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+    else location.hash = hash;
+  }
+
+  window.XT = {
+    esc: esc,
+    $: $,
+    $$: $$,
+    fresh: fresh,
+    onTap: onTap,
+    toast: toast,
+    confirmBox: confirmBox,
+    panel: panel,
+    closePanel: closePanel,
+    closeAllPanels: closeAllPanels,
+    get: get,
+    nameOf: nameOf,
+    active: active,
+    catIcon: catIcon,
+    catColour: catColour,
+    logsActive: logsActive,
+    logExpenses: logExpenses,
+    logTotal: logTotal,
+    seed: seed,
+    vatRateOn: vatRateOn,
+    logId: logId,
+    makeLog: makeLog,
+    rollover: rollover,
+    closable: closable,
+    go: go
+  };
+})();

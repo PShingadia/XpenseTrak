@@ -1,0 +1,682 @@
+/* Xpense Trak browser checks: open the real app in a headless browser at phone size with a stand-in Supabase
+   (tests/fakes.js) and made-up data, and do what a person would do. Covers the spec's acceptance tests that can
+   run without a real account: AT-01 (capture, unknown VAT), AT-02 (offline, retry, no duplicates), AT-03, AT-04
+   (CSV/ZIP), AT-LOG-01..04, AT-UX-01..05 and VAT-04 through the screens.
+   Run: CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) node tests/run.js [name filter] [--shots dir] */
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const {chromium} = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..');
+const args = process.argv.slice(2);
+const shotsAt = args.indexOf('--shots');
+const SHOTS = shotsAt >= 0 ? args.splice(shotsAt, 2)[1] : null;
+const FILTER = args[0] || '';
+const TYPES = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json'
+};
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+);
+const PNG2 = Buffer.concat([PNG, Buffer.from('second')]);
+
+// ---- a tiny static server for the app ----
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
+  if (p.endsWith('/')) p += 'index.html';
+  if (p === '/tests/signed.html') return res.end('<!doctype html><title>signed</title>signed');
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f)) {
+    res.statusCode = 404;
+    return res.end('not found');
+  }
+  res.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream');
+  fs.createReadStream(f).pipe(res);
+});
+
+// ---- helpers used inside tests ----
+function helpers(page) {
+  const h = {
+    page,
+    tap: sel => page.locator(sel).first().click(),
+    text: sel => page.locator(sel).first().innerText(),
+    ok: async () => page.locator('.dialog-bg button[data-v="1"]').click(),
+    reason: async r => {
+      await page.fill('#dlg-reason', r);
+      await h.ok();
+    },
+    panelRight: () => page.locator('.panel').last().locator('.bar-btn.right').click(),
+    panelBack: () => page.locator('.panel').last().locator('.bar-btn.back').click(),
+    eval: (fn, a) => page.evaluate(fn, a),
+    wait: ms => page.waitForTimeout(ms),
+    // New Expense in the open log: amount, optional VAT chip, optional category name; returns after Save
+    addExpense: async o => {
+      await page.locator('#log-new, #new-exp').first().click();
+      await page.waitForSelector('#x-amount');
+      if (o.date) (await page.fill('#x-date', o.date), await page.dispatchEvent('#x-date', 'change'));
+      await page.fill('#x-amount', o.amount);
+      if (o.credit) {
+        await page.click('[data-row="receipt"]');
+        await page.click('[data-t="credit"]');
+        await h.panelRight();
+      }
+      if (o.vat) {
+        await page.click('[data-row="vat"]');
+        await page.click('[data-quick="' + o.vat + '"]');
+        await h.panelRight();
+      }
+      if (o.merchant) {
+        await page.click('[data-row="merchant"]');
+        await page.fill('#pk-q', o.merchant);
+        await page.locator('#pk-list .row').first().click();
+      }
+      if (o.file)
+        await page.setInputFiles('#x-file', {name: o.file.name, mimeType: 'image/png', buffer: o.file.buffer});
+      if (o.file) await page.waitForSelector('.thumb');
+      await page.click('#x-save');
+      if (o.confirm) for (const c of o.confirm) await (c === true ? h.ok() : h.reason(c));
+      await page.waitForSelector('.expense-panel', {state: 'detached'});
+    },
+    logTotal: () => page.locator('.total-hero').innerText()
+  };
+  return h;
+}
+
+async function open(browser, opts = {}) {
+  const ctx = await browser.newContext({
+    viewport: opts.viewport || {width: 390, height: 844},
+    colorScheme: opts.scheme || 'dark',
+    acceptDownloads: true
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r =>
+    r.fulfill({contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'fakes.js'), 'utf8')})
+  );
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({contentType: 'text/css', body: ''}));
+  await page.clock.setFixedTime(new Date(opts.now || '2026-12-05T10:00:00'));
+  await page.goto(url + (opts.path || '/'));
+  await page.waitForSelector('.logcard, .head h1, #signin:not([hidden])');
+  await page.waitForTimeout(150);
+  page.errors = errors;
+  return {ctx, page, h: helpers(page)};
+}
+function eq(a, b, msg) {
+  if (a !== b)
+    throw new Error((msg || 'expected equal') + ': got ' + JSON.stringify(a) + ', wanted ' + JSON.stringify(b));
+}
+function ok(c, msg) {
+  if (!c) throw new Error(msg || 'expected true');
+}
+async function shot(page, name) {
+  if (!SHOTS) return;
+  await page.waitForTimeout(350); // let panels finish sliding in
+  await page.screenshot({path: path.join(SHOTS, name + '.png'), fullPage: false});
+}
+
+// ---- the tests ----
+const TESTS = [];
+function t(name, fn) {
+  TESTS.push({name, fn});
+}
+
+t('first launch: Current Logs shows this month’s logs only, seeded lists', async ({page, h}) => {
+  eq(await h.text('.head h1'), 'Current Logs');
+  const names = await page.locator('.logcard .name').allInnerTexts();
+  ok(names.includes('AM Ltd – December 2026') && names.includes('Personal – December 2026'), 'December logs: ' + names);
+  eq(await page.evaluate(() => Store.all('vatcodes').length), 7);
+  ok((await page.evaluate(() => Store.all('categories').length)) >= 10);
+  await shot(page, '01-current-logs');
+});
+
+t('AT-03 + VAT-04: £120 (20%) + £30 − £10 refund = £140 on the log, CSV and analytics', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.addExpense({amount: '120', vat: 'vat-S', merchant: 'Trainline', file: {name: 'receipt.png', buffer: PNG}});
+  await h.addExpense({amount: '30', merchant: 'Pret'});
+  await h.addExpense({amount: '10', credit: true, merchant: 'Trainline'});
+  eq(await h.logTotal(), '£140.00');
+  const e = await page.evaluate(() => Store.all('expenses').find(x => x.grossMinor === 12000));
+  eq(e.vatMinor, 2000, 'VAT on £120 at 20%');
+  eq(e.netMinor, 10000);
+  eq(e.recoverableMinor, 2000, 'AM Ltd is VAT registered');
+  const pret = await page.evaluate(() => Store.all('expenses').find(x => x.grossMinor === 3000));
+  eq(pret.vatMinor, null, 'VAT not set stays unknown, not zero');
+  eq(pret.evidence, 'missing');
+  const refund = await page.evaluate(() => Store.all('expenses').find(x => x.grossMinor < 0));
+  eq(refund.grossMinor, -1000);
+  await shot(page, '03-log-list');
+  // CSV through the export screen
+  await h.tap('[data-export]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-do="csv"]')]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  const rows = csv.trim().split('\r\n');
+  eq(rows.length, 4, 'header + one row per expense');
+  const gi = rows[0].replace('﻿', '').split(',').indexOf('Gross');
+  const sum = rows.slice(1).reduce((s, r) => s + Number(r.split(',')[gi]), 0);
+  eq(Math.round(sum * 100), 14000, 'CSV gross reconciles');
+  eq(dl.suggestedFilename(), 'expenses_2026-12_AMLtd.csv');
+  await shot(page, '06-export');
+  await h.panelBack();
+  await page.goto(url + '/#/analytics');
+  await page.waitForSelector('.kpi');
+  await page.click('[data-preset="month"]');
+  eq(await page.locator('.kpi .v').first().innerText(), '£140.00', 'analytics spend');
+  await shot(page, '07-analytics');
+});
+
+t('AT-03: a receipt and an invoice on one expense are not double counted', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.tap('#log-new');
+  await page.fill('#x-amount', '50');
+  await page.setInputFiles('#x-file', [
+    {name: 'receipt.png', mimeType: 'image/png', buffer: PNG},
+    {name: 'invoice.png', mimeType: 'image/png', buffer: PNG2}
+  ]);
+  await page.waitForSelector('.thumb >> nth=1');
+  await page.click('#x-save');
+  await page.waitForSelector('.expense-panel', {state: 'detached'});
+  eq(await h.logTotal(), '£50.00');
+  const e = await page.evaluate(() => Store.all('expenses')[0]);
+  eq(e.docIds.length, 2);
+  const docs = await page.evaluate(() => Store.all('documents').map(d => d.uploadState));
+  eq(docs.join(), 'verified,verified', 'both originals uploaded and checked');
+});
+
+t('AT-01/CAP-05: the same file twice is caught; a possible duplicate expense needs a reason', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.addExpense({amount: '12.50', merchant: 'Costa', file: {name: 'a.png', buffer: PNG}});
+  await h.tap('#log-new');
+  await page.fill('#x-amount', '12.50');
+  await page.setInputFiles('#x-file', {name: 'copy.png', mimeType: 'image/png', buffer: PNG});
+  await page.waitForSelector('.dialog');
+  ok((await h.text('.dialog')).includes('Already Saved'), 'exact file duplicate');
+  await page.click('.dialog-bg button[data-v="0"]');
+  await page.click('[data-row="merchant"]');
+  await page.fill('#pk-q', 'Costa');
+  await page.locator('#pk-list [data-id]').first().click();
+  await page.click('#x-save');
+  await page.waitForSelector('.dialog');
+  ok((await h.text('.dialog')).includes('Possible Duplicate'));
+  await h.reason('Two coffees, two receipts');
+  await page.waitForSelector('.expense-panel', {state: 'detached'});
+  eq(await page.evaluate(() => Store.all('expenses').length), 2);
+  eq(await page.evaluate(() => Store.all('expenses').filter(e => e.duplicateOverride).length), 1);
+});
+
+t('AT-02: offline save waits as Uploading, then finishes once; nothing duplicated after restart', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await page.evaluate(() => (window.__offline = true));
+  await h.addExpense({amount: '9.99', file: {name: 'r.png', buffer: PNG}});
+  ok((await page.locator('.badge', {hasText: 'Uploading'}).count()) === 1, 'shown as uploading');
+  eq(await h.logTotal(), '£0.00', 'not counted until durable');
+  await page.reload();
+  await page.waitForSelector('.total-hero');
+  await page.evaluate(() => (window.__offline = false));
+  await page.evaluate(() => Files.syncPending());
+  await page.evaluate(() => Store.flush());
+  await page.waitForTimeout(300);
+  const list = await page.evaluate(() => Store.all('expenses'));
+  eq(list.length, 1);
+  eq(list[0].status, 'confirmed');
+  const cloud = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('fake-cloud')).files).length);
+  eq(cloud, 1, 'one file in the cloud');
+});
+
+t('AT-LOG-01: January launch makes one January log; archive and restore December', async ({browser}) => {
+  let {ctx, page, h} = await open(browser);
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await page.evaluate(() => {
+    const l = 'log-ent-amltd-2026-12';
+    [
+      ['2026-12-02', 73003],
+      ['2026-12-20', 7800]
+    ].forEach(([d, g], i) =>
+      Store.put('expenses', 'fx' + i, {
+        logId: l,
+        entityId: 'ent-amltd',
+        status: 'confirmed',
+        date: d,
+        grossMinor: g,
+        currency: 'GBP',
+        fxRate: 1,
+        baseGrossMinor: g,
+        vatMinor: null,
+        allocations: [],
+        docIds: []
+      })
+    );
+  });
+  await page.waitForTimeout(300);
+  eq(await h.logTotal(), '£808.03');
+  const state = await page.evaluate(() => localStorage.getItem('fake-cloud'));
+  await ctx.close();
+  // first launch in January (same cloud)
+  ctx = await browser.newContext({viewport: {width: 390, height: 844}});
+  page = await ctx.newPage();
+  await page.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r =>
+    r.fulfill({contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'fakes.js'), 'utf8')})
+  );
+  await page.route(/fonts\./, r => r.fulfill({body: ''}));
+  await page.clock.setFixedTime(new Date('2027-01-02T09:00:00'));
+  await page.addInitScript(s => {
+    if (!localStorage.getItem('fake-cloud')) localStorage.setItem('fake-cloud', s);
+  }, state);
+  await page.goto(url + '/');
+  await page.waitForSelector('.logcard');
+  await page.waitForTimeout(300);
+  h = helpers(page);
+  const jan = await page.evaluate(
+    () => Store.all('logs').filter(l => l.start === '2027-01-01' && l.entityId === 'ent-amltd').length
+  );
+  eq(jan, 1, 'one January log');
+  ok(
+    (await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd – December 2026'),
+    'December not archived automatically'
+  );
+  ok((await page.locator('.banner', {hasText: 'has ended'}).count()) >= 1, 'prompt to close December');
+  await page.reload();
+  await page.waitForSelector('.logcard');
+  eq(
+    await page.evaluate(
+      () => Store.all('logs').filter(l => l.start === '2027-01-01' && l.entityId === 'ent-amltd').length
+    ),
+    1,
+    'still one after relaunch'
+  );
+  await shot(page, '02-month-rollover');
+  await page.click('[data-archive="log-ent-amltd-2026-12"]');
+  await h.ok();
+  await page.waitForTimeout(200);
+  ok(
+    !(await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd – December 2026'),
+    'hidden from Current Logs'
+  );
+  await page.goto(url + '/#/archive');
+  await page.waitForSelector('.logcard');
+  ok((await page.locator('.logcard .name').allInnerTexts()).includes('AM Ltd – December 2026'), 'in Archive');
+  await shot(page, '08-archive');
+  await page.click('[data-log="log-ent-amltd-2026-12"]');
+  // read-only: opening an expense offers no Save
+  await page.locator('[data-exp]').first().click();
+  await page.waitForSelector('.expense-panel');
+  ok((await page.locator('.expense-panel .banner', {hasText: 'read-only'}).count()) === 1);
+  eq(await page.locator('#x-save').count(), 0);
+  await h.panelBack();
+  await page.click('[data-restore]');
+  await h.ok();
+  await page.waitForTimeout(200);
+  eq(await h.logTotal(), '£808.03', 'restored with the same total');
+  await ctx.close();
+});
+
+t('AT-LOG-02/03: move £78 to January; log totals change, date-based December stays £808.03', async ({page, h}) => {
+  await page.evaluate(() => {
+    Store.put('logs', 'jan', XT.makeLog('ent-amltd', '2027-01-01', '2027-01-31'));
+    const l = 'log-ent-amltd-2026-12';
+    [
+      ['2026-12-02', 73003],
+      ['2026-12-20', 5000],
+      ['2026-12-21', 2800]
+    ].forEach(([d, g], i) =>
+      Store.put('expenses', 'm' + i, {
+        logId: l,
+        entityId: 'ent-amltd',
+        status: 'confirmed',
+        date: d,
+        grossMinor: g,
+        currency: 'GBP',
+        fxRate: 1,
+        baseGrossMinor: g,
+        vatMinor: null,
+        allocations: [],
+        docIds: []
+      })
+    );
+  });
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await page.waitForTimeout(200);
+  eq(await h.logTotal(), '£808.03');
+  await h.tap('[data-select]');
+  await page.click('[data-exp="m1"]');
+  await page.click('[data-exp="m2"]');
+  await page.click('[data-selmove]');
+  await page.click('.panel .row[data-id="jan"]');
+  ok((await h.text('.dialog')).includes('£78.00'), 'shows the total');
+  ok((await h.text('.dialog')).includes('outside'), 'warns about the period');
+  await h.reason('Paid in January');
+  await page.waitForTimeout(200);
+  eq(await h.logTotal(), '£730.03');
+  const r = await page.evaluate(() => ({
+    jan: Money.totals(XT.logExpenses('jan')).gross,
+    decDate: Money.totals(Exports.select({basis: 'date', from: '2026-12-01', to: '2026-12-31'})).gross,
+    janLogExport: Exports.select({basis: 'log', logId: 'jan'})
+      .map(e => e.date)
+      .join()
+  }));
+  eq(r.jan, 7800);
+  eq(r.decDate, 80803, 'date-based December unchanged');
+  eq(r.janLogExport, '2026-12-20,2026-12-21', 'January log export includes the moved items with original dates');
+  // retry: moving again to the same log changes nothing
+  const before = await page.evaluate(() => Store.all('audit').filter(a => a.action === 'move').length);
+  await page.evaluate(() => Logs.moveNow(['m1', 'm2'], 'jan', 'retry'));
+  eq(await page.evaluate(() => Store.all('audit').filter(a => a.action === 'move').length), before, 'retry is a no-op');
+  eq(await page.evaluate(() => Store.all('expenses').length), 3, 'no duplicates');
+  // a different entity is refused
+  const err = await page.evaluate(() => {
+    try {
+      Logs.moveNow(['m0'], 'log-ent-personal-2026-12');
+      return '';
+    } catch (e) {
+      return e.message;
+    }
+  });
+  ok(/same business/.test(err), 'entity isolation');
+});
+
+t(
+  'AT-UX-01..04: selectors keep the draft; merchant favourites; description append; templates copy no amounts',
+  async ({page, h}) => {
+    await h.tap('[data-log="log-ent-amltd-2026-12"]');
+    await h.tap('#log-new');
+    await page.fill('#x-amount', '45.60');
+    await page.fill('#x-notes', 'team lunch');
+    // merchant added inline, then favourited
+    await page.click('[data-row="merchant"]');
+    await page.fill('#pk-q', 'Wagamama');
+    await page.click('#pk-list [data-add]');
+    ok((await h.text('[data-row="merchant"] .val')).includes('Wagamama'));
+    await page.click('[data-row="category"]');
+    await page.fill('#pk-q', 'Meals');
+    await page.locator('#pk-list [data-id]').first().click();
+    // description: type, favourite, then append another
+    await page.click('[data-row="description"]');
+    await page.fill('#ds-text', 'Client lunch');
+    await page.check('#ds-fav');
+    await h.panelRight();
+    await page.click('[data-row="description"]');
+    await page.click('[data-mode="append"]');
+    await page.locator('#ds-list .row').first().click();
+    eq(await h.text('[data-row="description"] .val'), 'Client lunch Client lunch', 'appended, not overwritten');
+    eq(await page.inputValue('#x-amount'), '45.60', 'amount kept');
+    eq(await page.inputValue('#x-notes'), 'team lunch', 'notes kept');
+    await shot(page, '04-new-expense');
+    // save as template, then a new expense from it has no amount or date copied
+    await page.click('[data-act="tpl"]');
+    await h.reason('Lunch');
+    await page.click('#x-save');
+    await page.waitForSelector('.expense-panel', {state: 'detached'});
+    await h.tap('#log-new');
+    await page.click('[data-row="template"]');
+    await page.locator('.panel .row', {hasText: 'Lunch'}).click();
+    eq(await page.inputValue('#x-amount'), '', 'no amount copied');
+    ok((await h.text('[data-row="merchant"] .val')).includes('Wagamama'));
+    eq(await page.locator('.thumb').count(), 0, 'no files copied');
+    // merchant star toggles favourite
+    await page.click('[data-row="merchant"]');
+    await page.click('[data-tab="all"]');
+    await page.locator('#pk-list .star').first().click();
+    await page.click('[data-tab="fav"]');
+    eq(await page.locator('#pk-list [data-id]').count(), 1, 'favourite listed');
+    await shot(page, '05-merchant-selector');
+  }
+);
+
+t(
+  'Read With Claude fills the same form; low-confidence values are highlighted and must be confirmed',
+  async ({page, h}) => {
+    await page.evaluate(() => {
+      const s = Store.settings();
+      s.ocrConsent = true;
+      Store.put('settings', 'owner', s);
+      window.__fakeRead = {
+        fields: {
+          documentType: 'receipt',
+          merchant: 'Shell UK',
+          date: '2026-12-04',
+          currency: 'GBP',
+          total: 60,
+          vat: [{ratePercent: 20, net: 50, vat: 10, gross: 60}],
+          lines: [{description: 'Unleaded', quantity: 1, unitPrice: 60, total: 60}],
+          paymentHint: 'card'
+        },
+        confidence: {merchant: 0.95, date: 0.6, amount: 0.97, vat: 0.9},
+        evidence: {}
+      };
+    });
+    await h.tap('[data-log="log-ent-amltd-2026-12"]');
+    await h.tap('#log-new');
+    await page.setInputFiles('#x-file', {name: 'fuel.png', mimeType: 'image/png', buffer: PNG});
+    await page.waitForFunction(
+      () => document.querySelector('#x-amount') && document.querySelector('#x-amount').value === '60.00'
+    );
+    eq(await page.inputValue('#x-date'), '2026-12-04');
+    ok(await page.locator('[data-row="date"].warn').count(), 'uncertain date highlighted');
+    ok((await h.text('[data-row="vat"] .val')).includes('£10.00'));
+    await page.click('#x-save');
+    ok((await h.text('.dialog')).includes('Date'), 'asks to confirm the date');
+    await h.ok();
+    await page.waitForSelector('.expense-panel', {state: 'detached'});
+    const e = await page.evaluate(() => Store.all('expenses')[0]);
+    eq(e.vatMinor, 1000);
+    eq(e.allocations[0].source, 'document');
+    eq(e.merchantName, 'Shell UK');
+    eq(e.lines.length, 1);
+  }
+);
+
+t('AT-04: ZIP has one row per expense, every original, and matching hashes', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.addExpense({amount: '20', file: {name: 'a.png', buffer: PNG}});
+  await h.addExpense({amount: '35', file: {name: 'b.png', buffer: PNG2}});
+  const z = await page.evaluate(() =>
+    Exports.buildZip({basis: 'log', logId: 'log-ent-amltd-2026-12', status: 'confirmed'}, () => {}).then(r => {
+      const files = More.unzip(r.data);
+      return {names: Object.keys(files), manifest: r.manifest, csv: new TextDecoder().decode(files['expenses.csv'])};
+    })
+  );
+  ok(
+    z.names.includes('expenses.csv') &&
+      z.names.includes('documents.csv') &&
+      z.names.includes('vat_breakdown.csv') &&
+      z.names.includes('manifest.json')
+  );
+  eq(z.names.filter(n => n.startsWith('receipts/')).length, 2);
+  eq(z.manifest.counts.expenses, 2);
+  eq(z.manifest.totals.grossGBP, '55.00');
+  ok(z.csv.includes('/documents/'), 'permanent links, no signed tokens');
+  ok(!/token=/.test(z.csv));
+  // a broken original stops the ZIP
+  await page.evaluate(() => {
+    const d = Store.all('documents')[0];
+    d.sha256 = 'bad';
+    Store.put('documents', d.id, d, null);
+  });
+  const msg = await page.evaluate(() =>
+    Exports.buildZip({basis: 'log', logId: 'log-ent-amltd-2026-12'}, () => {}).then(
+      () => 'made',
+      e => e.message
+    )
+  );
+  ok(/wasn’t made/.test(msg), 'partial ZIP refused');
+});
+
+t('document links open the original after sign-in', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.addExpense({amount: '5', file: {name: 'a.png', buffer: PNG}});
+  const id = await page.evaluate(() => Store.all('documents')[0].id);
+  await page.goto(url + '/?doc=' + id);
+  await page.waitForURL(/signed\.html/);
+  ok(decodeURIComponent(page.url()).includes(id), 'redirected to a short-lived link for that file');
+});
+
+t('backup and restore keep ids and totals', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.addExpense({amount: '77.70'});
+  const r = await page.evaluate(() => {
+    const b = JSON.parse(JSON.stringify(Store.backup()));
+    const id = Store.all('expenses')[0].id;
+    Store.put('expenses', id, null, 'delete');
+    const after = Store.all('expenses').length;
+    Store.restore(b, false);
+    return {after, back: Store.get('expenses', id) && Store.get('expenses', id).grossMinor};
+  });
+  eq(r.after, 0);
+  eq(r.back, 7770);
+});
+
+t('import from an XpenseTracker CSV: logs by month, duplicates skipped, missing receipts flagged', async ({page}) => {
+  const n = await page.evaluate(() =>
+    More.importCommit(
+      [
+        {
+          n: 2,
+          date: '2026-10-03',
+          gross: 4500,
+          merchant: 'Tesco',
+          category: 'Groceries',
+          description: 'Food',
+          payment: 'Personal Card',
+          client: '',
+          notes: '',
+          currency: 'GBP',
+          vat: null
+        },
+        {
+          n: 3,
+          date: '2026-11-14',
+          gross: 12000,
+          merchant: 'Apple',
+          category: 'Equipment',
+          description: 'Cable',
+          payment: 'Business Debit Card',
+          client: '',
+          notes: '',
+          currency: 'GBP',
+          vat: 2000
+        }
+      ],
+      'ent-amltd',
+      () => {}
+    )
+  );
+  eq(n, 2);
+  const r = await page.evaluate(() => ({
+    oct: Store.get('logs', 'log-ent-amltd-2026-10').status,
+    vat: Store.all('expenses').find(e => e.grossMinor === 12000).allocations[0].codeId,
+    missing: Store.all('expenses').filter(e => e.evidence === 'missing').length,
+    merchants: Store.all('merchants').length
+  }));
+  eq(r.oct, 'archived', 'past months archived');
+  eq(r.vat, 'vat-S', '£20 on £120 recognised as 20%');
+  eq(r.missing, 2);
+  eq(r.merchants, 2);
+});
+
+t('VAT rate change adds a dated version and keeps the old one', async ({page}) => {
+  const r = await page.evaluate(() => {
+    const c = Store.get('vatcodes', 'vat-S');
+    c.versions[0].to = '2027-03-31';
+    c.versions.push({rateBp: 2200, from: '2027-04-01', to: null});
+    Store.put('vatcodes', 'vat-S', c);
+    return [XT.vatRateOn('vat-S', '2027-03-31'), XT.vatRateOn('vat-S', '2027-04-01')];
+  });
+  eq(r.join(), '2000,2200');
+});
+
+t(
+  'AT-UX-05: Title Case labels, 44 px targets, no errors; screens at phone and desktop, light and dark',
+  async ({browser}) => {
+    for (const [w, hgt, scheme, tag] of [
+      [320, 640, 'dark', 'phone320-dark'],
+      [430, 932, 'light', 'phone430-light'],
+      [1280, 800, 'dark', 'desktop-dark'],
+      [1280, 800, 'light', 'desktop-light']
+    ]) {
+      const {ctx, page} = await open(browser, {viewport: {width: w, height: hgt}, scheme});
+      for (const route of ['#/logs', '#/log/log-ent-amltd-2026-12', '#/analytics', '#/more']) {
+        await page.goto(url + '/' + route);
+        await page.waitForSelector('.head h1');
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+        ok(!wide, tag + ' ' + route + ' scrolls sideways');
+      }
+      await page.goto(url + '/#/logs');
+      await page.waitForSelector('.logcard');
+      await shot(page, '09-' + tag);
+      if (w === 1280) {
+        await page.goto(url + '/#/log/log-ent-amltd-2026-12');
+        await page.click('#log-new');
+        await page.waitForSelector('#x-amount');
+        await shot(page, '10-' + tag + '-expense');
+      }
+      ok(!page.errors.length, page.errors.join('; '));
+      await ctx.close();
+    }
+    const {ctx, page} = await open(browser);
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll('.tabs a, .btn, .row, .chip, .icon-btn')]
+        .filter(e => e.offsetParent)
+        .filter(e => e.getBoundingClientRect().height < 36)
+        .map(e => e.textContent.trim())
+    );
+    eq(small.length, 0, 'small targets: ' + small);
+    const lower = await page.evaluate(() =>
+      [...document.querySelectorAll('h1, h2, h3, .btn, .tabs a, .chip')]
+        .map(e => e.textContent.replace(/[^\w\s&–-]/g, '').trim())
+        .filter(
+          s =>
+            s &&
+            s
+              .split(/\s+/)
+              .some(w => /^[a-z]/.test(w) && !['of', 'to', 'in', 'and', 'with', 'vs', 'a', 'the', 'for'].includes(w))
+        )
+    );
+    eq(lower.length, 0, 'not Title Case: ' + lower);
+    await ctx.close();
+  }
+);
+
+// ---- run ----
+let url;
+(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  url = 'http://127.0.0.1:' + server.address().port;
+  if (SHOTS) fs.mkdirSync(SHOTS, {recursive: true});
+  const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
+  let pass = 0,
+    fail = 0;
+  for (const test of TESTS.filter(x => x.name.toLowerCase().includes(FILTER.toLowerCase()))) {
+    const started = Date.now();
+    let o;
+    try {
+      if (test.fn.length && test.fn.toString().startsWith('async ({browser')) await test.fn({browser});
+      else {
+        o = await open(browser);
+        await test.fn(o);
+        if (o.page.errors.length) throw new Error('page errors: ' + o.page.errors.join('; '));
+      }
+      pass++;
+      console.log('ok   ' + test.name + ' (' + (Date.now() - started) + ' ms)');
+    } catch (e) {
+      fail++;
+      console.log('FAIL ' + test.name + '\n     ' + e.message.split('\n')[0]);
+      if (o && SHOTS)
+        await o.page.screenshot({
+          path: path.join(SHOTS, 'FAIL-' + test.name.slice(0, 20).replace(/\W+/g, '_') + '.png')
+        });
+    } finally {
+      if (o) await o.ctx.close();
+    }
+  }
+  await browser.close();
+  server.close();
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})();

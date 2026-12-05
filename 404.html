@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Xpense Trak</title>
+<script>
+/* GitHub Pages serves this for any address it doesn't have. Permanent receipt links in exports look like
+   <app>/documents/<id>; send them to the app as <app>/?doc=<id>, which opens the original after sign-in. */
+(function () {
+  var m = location.pathname.match(/^(.*?\/)documents\/([0-9a-f-]{36})\/?$/i);
+  location.replace(m ? m[1] + '?doc=' + m[2] : location.pathname.replace(/[^/]*$/, ''));
+})();
+</script>
+</head>
+<body></body>
+</html>

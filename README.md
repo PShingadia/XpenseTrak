@@ -1,0 +1,101 @@
+# Xpense Trak
+
+Receipts, invoices and monthly expense logs for one owner with several businesses and personal spending. It records
+VAT for each business and exports CSV or ZIP files for the accountant. It is a web app (PWA) for the iPhone home
+screen and a Windows browser, served by GitHub Pages at https://pshingadia.github.io/XpenseTrak/. Records and
+original files are kept in the owner's own Supabase project, the same one Momentum and Milestone use. Each app has
+its own table and bucket. The app works offline.
+
+The build specification is *Expense Manager Requirements v1.4* (5 Dec 2026). `docs/phase0-audit.md` covers the
+discovery work, the decisions taken and what isn't done yet.
+
+## Setting it up (once)
+
+1. **Supabase › SQL Editor**: paste `supabase/xpense-setup.sql` and click Run. It creates the `xpense_docs` table,
+   the private `xpense` bucket and the daily limit for Read With Claude. It doesn't touch anything that belongs to
+   Momentum or Milestone.
+2. **Supabase › Edge Functions** (optional, for Read With Claude): deploy a new function named `xpense-read` with
+   the code from `supabase/functions/xpense-read/index.ts`. It uses the `ANTHROPIC_API_KEY` secret that is already
+   there.
+3. **GitHub › Settings › Pages**: deploy from the `main` branch, root folder.
+4. On the iPhone, open the address in Safari, then Share › Add to Home Screen. Sign in with the Momentum account.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `index.html` | The page shell (sign-in, tabs or sidebar, screen area) and the script load order. |
+| `styles.css` | All styling. Light and dark follow the device; touch targets are at least 44 px. |
+| `sw.js` | Lets the app open offline. **Bump `VERSION` on every change**; list new files in `CORE`. |
+| `404.html` | Turns permanent receipt links (`…/documents/<id>`) into `…/?doc=<id>`. |
+| `config.js` | The Supabase address and public key. Data is protected by sign-in and row security. |
+| `js/errors.js` | Keeps the last 30 problems on this device (More › App Problems). Loaded first. |
+| `js/money.js` | Pennies, VAT (inclusive/exclusive, round half up), FX, totals, dates. Pure; unit-tested. |
+| `js/store.js` | Data layer: a device copy in IndexedDB synced to `xpense_docs`, an offline queue and the audit trail. |
+| `js/files.js` | Originals: SHA-256, kept on the device until uploaded and checked, permanent links, scaled copies for reading. |
+| `js/core.js` | Page helpers, dialogs, panels, look-ups, the first-run lists, the monthly roll-over, the router helper. |
+| `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description, Quick Template) and merchant defaults. |
+| `js/vat.js` | The VAT editor: one or more rates, from the document or calculated. |
+| `js/reading.js` | Read With Claude: opt-in, fills the form, checks the arithmetic and highlights uncertain values. |
+| `js/expense.js` | The one expense form (scan or manual), receipt type, templates, files, save, void, details. |
+| `js/logs.js` | Current Logs, Archived Logs, a log's grouped list, new log, archive and restore, move. |
+| `js/csv.js` | CSV formats from the spec, CSV reading, ZIP writing. Pure; unit-tested. |
+| `js/exports.js` | `select()` (the one query behind exports and analytics), the Export screen, the ZIP with receipts. |
+| `js/analytics.js` | Analytics: filters, KPIs, trend, breakdowns, VAT views, data quality, drill-through. |
+| `js/settings.js` | Settings lists: merchants (merge), categories, descriptions, payments, clients, templates, entities, VAT rates. |
+| `js/more.js` | The More tab: backup and restore, storage, activity, import from XpenseTracker, receipt-reading settings. |
+| `js/main.js` | Start-up: sign-in, load and sync, first run, roll-over, routes, document links. Loaded last. |
+| `supabase/xpense-setup.sql` | One-off database and storage setup (above). |
+| `supabase/functions/xpense-read/index.ts` | The Read With Claude function (strict JSON schema, daily cap). |
+| `tests/` | Checks only; the app never loads them (below). |
+
+The scripts are plain JavaScript with no build step. Each one adds a single global object (`Money`, `Store`,
+`Files`, `XT`, `Pickers`, `VatForm`, `Reading`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
+`More`) and starts with a comment saying what it does.
+
+## Where to look, by what's on screen
+
+- **Current Logs, Archived Logs, a log's list, Move to Log:** `js/logs.js`.
+- **New Expense / Edit Expense:** `js/expense.js`. VAT row: `js/vat.js`. Scan › Read With Claude:
+  `js/reading.js`. Merchant, Category, Description and other selectors: `js/pickers.js`.
+- **Export:** `js/exports.js` (screen and ZIP) and `js/csv.js` (column formats).
+- **Analytics:** `js/analytics.js`.
+- **More:** `js/more.js`; the settings lists are in `js/settings.js`.
+
+## How some things work
+
+- **Money:** whole pennies throughout, and rates in basis points (20% = 2000). Gross = net + VAT. Unknown VAT stays
+  `null` and is never counted as zero. Refunds and credit notes are negative. Spend counts confirmed expenses only:
+  drafts, uploads still pending and voided expenses are left out.
+- **Saving an expense:** the file is uploaded first, then downloaded again and its SHA-256 compared. Only then is the
+  expense saved as confirmed. If that can't happen (offline, say), the expense waits as *Uploading* and finishes by
+  itself later. It doesn't count in totals until then.
+- **Logs:** on the first launch in a new month, each business with monthly logs gets the new month's log. The id is
+  fixed (`log-<entity>-<YYYY-MM>`), so two devices can't create two copies. Nothing is archived without being asked.
+  Archiving only changes the status. Moving an expense changes its `logId` and nothing else.
+- **Two report bases:** *Log basis* takes everything in a log, including expenses moved in with their original dates.
+  *Date basis* goes by transaction date across every log, so nothing is counted twice.
+- **Safety:** every change is written to the `audit` collection with what it was before and after. Deleting asks
+  first. Records in use are archived, never deleted. The storage policies have no update or delete rule, so an
+  original file can't be overwritten or removed from the app.
+
+## Checks
+
+```
+npm test        # CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test
+```
+
+`tests/unit.test.mjs` checks the money, VAT and CSV rules against the spec's own figures (VAT-04, AT-03, FIN-01).
+`tests/run.js` opens the real app at phone size with a stand-in Supabase (`tests/fakes.js`) and made-up data, never
+a real account. It checks:
+
+- AT-01 to AT-04: capture, duplicates, offline and retry, totals, CSV and ZIP
+- AT-LOG-01 to AT-LOG-03: roll-over, archive and restore, move
+- AT-UX-01 to AT-UX-05: selectors, templates, Title Case, 44 px targets
+- Read With Claude, document links, backup and restore, import, VAT rate versions
+- light and dark, at 320 px, 430 px and 1280 px
+
+`node tests/run.js move` runs the matching checks only, and `--shots <dir>` saves screenshots.
+
+Code style: `npm run format` (Prettier, the same settings as Momentum and Milestone). Then bump `VERSION` in `sw.js`,
+commit and push to `main`. Phones pick up the new version when the app is closed and reopened.

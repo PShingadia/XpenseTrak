@@ -1,0 +1,45 @@
+# Xpense Trak: briefing for Claude
+
+Xpense Trak is Pravin's expense and receipt app, a web app (PWA) for his iPhone and Windows browser, served from
+this repository (GitHub `PShingadia/XpenseTrak`). Its sister apps are Momentum (`PShingadia/Momentum`) and
+Milestone (`PShingadia/Milestone`). All three share one Supabase project and sign-in, but each has its own tables
+and storage. The build spec is *Expense Manager Requirements v1.4*; `docs/phase0-audit.md` covers the decisions
+taken and what's still open.
+
+## Working with Pravin
+- Plain English, short answers; he reads on his phone. Lead with the answer. Screenshots are how he reports issues.
+- Don't start a larger change until he says "Go". For anything bigger than a tweak, explain the idea first.
+- Keep the code clean, small and documented. Remove old code rather than hide it. Format with Prettier
+  (`npm run format`, or `node /opt/node-tools/node_modules/prettier/bin/prettier.cjs --write <files>`).
+- Before a big change, note the current commit as the restore point.
+- After a change: run the checks and look at the screens (320–430 px and 1280 px, light and dark). Then bump
+  `VERSION` in `sw.js`, commit, push to `main`, and tell him to close and reopen the app.
+
+## Rules from the spec that must hold
+- Money is in pennies; unknown VAT stays null (never zero); refunds are negative; only `confirmed` expenses count.
+- Never overwrite or delete an original file. Never show "Saved" before the file has been uploaded and its SHA-256
+  checked (`Files.upload`).
+- Archived logs are hidden from Current Logs and pickers, are read-only, and still count in Analytics. Archiving and
+  moving never delete anything; moving changes `logId` only.
+- `Exports.select()` is the one query behind exports, analytics and drill-downs. Keep it that way, so totals agree.
+- All UI text is in Title Case (VAT, CSV, PDF, GBP and names stay as they are).
+- Every change goes through `Store.put(col, id, data, action, reason)`, which writes the audit trail. Delete or
+  replace only after `XT.confirmBox()`.
+- Out of scope: recurring expenses, mileage, bank import/matching, unpaid-invoice tracking. Budgets, split
+  categories, XLSX/PDF reports are P1; the AI assistant is P2.
+
+## How it's built
+- No build step: plain scripts in `js/`, loaded in the order at the bottom of `index.html`. Each adds one global
+  object. The README has the file table and where to look by what's on screen.
+- Data: `xpense_docs` (user_id, col, id, data) with row security. Files: private bucket `xpense` at
+  `<user id>/<document id>.<ext>`. Setup SQL: `supabase/xpense-setup.sql`.
+- Read With Claude: Edge Function `xpense-read` (`supabase/functions/xpense-read/index.ts`). Its only copy is here.
+  To change it, send Pravin the file to paste into Supabase › Edge Functions › xpense-read › Deploy. It is separate
+  from the shared `coach` function in the Milestone repo; don't change `coach` for this app.
+- Checks: `CHROME_PATH=/usr/bin/google-chrome NODE_PATH=$(npm root -g) npm test` runs the unit tests and the
+  browser checks, which use a stand-in Supabase (`tests/fakes.js`) and never his account. Add a check for anything
+  new.
+
+## Git
+- Commit as `-c user.name=Claude -c user.email=noreply@anthropic.com`; push with `git -c push.negotiate=true push`.
+- Use commit hashes as restore points.
