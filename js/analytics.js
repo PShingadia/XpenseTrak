@@ -386,7 +386,7 @@
       });
     });
     h +=
-      '<div class="card"><h3>VAT</h3><div class="vat-rows">' +
+      '<div class="card"><h3>VAT</h3><table class="vat-t"><tr><th>Rate</th><th class="n">Gross</th><th class="n">VAT</th></tr>' +
       Object.keys(rates)
         .sort(function (a, b) {
           return rates[b].gross - rates[a].gross;
@@ -394,25 +394,23 @@
         .map(function (k) {
           var r = rates[k];
           return (
-            '<div class="vat-row"><div class="rank-top"><span>' +
+            '<tr><td>' +
             esc(k) +
-            '</span><b>' +
-            Money.fmt(r.vat) +
-            '</b></div><div class="muted small">' +
+            '<div class="muted small">' +
             r.n +
             ' expense' +
             (r.n === 1 ? '' : 's') +
-            ' · Net ' +
-            Money.fmt(r.net) +
-            ' · Gross ' +
+            '</div></td><td class="n">' +
             Money.fmt(r.gross) +
-            '</div></div>'
+            '</td><td class="n"><b>' +
+            Money.fmt(r.vat) +
+            '</b></td></tr>'
           );
         })
         .join('') +
-      '<div class="vat-row total"><div class="rank-top"><span>Reclaimable VAT</span><b>' +
+      '<tr class="total"><td colspan="2">Reclaimable VAT</td><td class="n"><b>' +
       Money.fmt(t.recoverable) +
-      '</b></div></div></div></div>';
+      '</b></td></tr></table></div>';
     // data quality
     var q = [
       [

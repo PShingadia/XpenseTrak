@@ -510,6 +510,19 @@
   // ---- the screen ----
   // a markdown table -> a real table (numbers right-aligned)
   function tableHtml(rows) {
+    // the markdown alignment row (---:) says which columns are right-aligned
+    var alignRow = rows.filter(function (r) {
+      return /^\s*\|?\s*:?-{2,}/.test(r);
+    })[0];
+    var rightCol = alignRow
+      ? alignRow
+          .replace(/^\s*\|/, '')
+          .replace(/\|\s*$/, '')
+          .split('|')
+          .map(function (c) {
+            return /-:\s*$/.test(c);
+          })
+      : [];
     var cells = rows
       .filter(function (r) {
         return !/^\s*\|?\s*:?-{2,}/.test(r);
@@ -524,7 +537,7 @@
           });
       });
     var num = function (c) {
-      return /^[−\-–]?[£$€]?[\d,.]+%?$/.test(c.replace(/<\/?b>/g, ''));
+      return /^[−\-–]?[£$€]?[\d,.]+%?$/.test(c.replace(/<\/?b>|\*\*/g, '').trim());
     };
     // a column is numeric when most of its body cells are numbers; its heading then lines up on the right too
     var numCol = (cells[0] || []).map(function (_, j) {
@@ -532,12 +545,13 @@
         return r[j];
       });
       return (
-        body.length > 0 &&
-        body.filter(function (r) {
-          return num(r[j]);
-        }).length *
-          2 >
-          body.length
+        rightCol[j] ||
+        (body.length > 0 &&
+          body.filter(function (r) {
+            return num(r[j]);
+          }).length *
+            2 >
+            body.length)
       );
     });
     return (

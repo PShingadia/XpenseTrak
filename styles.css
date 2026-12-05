@@ -941,8 +941,7 @@ svg.trend .val {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rank .amt,
-.vat-row b {
+.rank .amt {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -982,11 +981,30 @@ svg.trend .val {
   justify-content: center;
   text-align: left;
 }
-.vat-row {
+table.vat-t {
+  width: 100%;
+  border-collapse: collapse;
+}
+.vat-t th,
+.vat-t td {
   padding: 10px 2px;
   border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
 }
-.vat-row.total {
+.vat-t th {
+  padding-top: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.vat-t .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding-left: 12px;
+}
+.vat-t tr.total td {
   border-bottom: 0;
   font-weight: 700;
 }
@@ -1373,7 +1391,8 @@ input.switch:checked::after {
   color: var(--muted);
   font-weight: 600;
 }
-.ask-t .n {
+.ask-t th.n,
+.ask-t td.n {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -1451,7 +1470,4 @@ input[type='file']::file-selector-button {
   margin: 2px 6px 8px;
   font-size: 13px;
   color: var(--muted);
-}
-.ask-t th.n {
-  text-align: right;
 }

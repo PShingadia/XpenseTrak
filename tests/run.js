@@ -766,6 +766,11 @@ t(
     await page.click('[data-send]');
     await page.waitForSelector('.ask-t');
     eq(await page.locator('.ask-t td.n').first().innerText(), '£1,107.44', 'a real table, numbers right-aligned');
+    eq(
+      await page.evaluate(() => getComputedStyle(document.querySelector('.ask-t th.n')).textAlign),
+      'right',
+      'number headings right-aligned too'
+    );
     await shot(page, '12-ask');
     // photo + "log this" -> New Expense filled in, with the photo, for checking
     await page.setInputFiles('#ask-file', {name: 'fuel.png', mimeType: 'image/png', buffer: PNG});
