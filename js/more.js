@@ -36,12 +36,11 @@
     h += '</div><div class="section-title" id="settings">Settings</div><div class="list">';
     h += item('entities', 'Businesses', 'VAT registration, financial year, defaults');
     h += item('vat', 'VAT Rates');
-    h += item('categories', 'Categories', 'Icons, colours, order');
-    h += item('merchants', 'Merchants', 'Favourites, defaults, merge');
+    h += item('categories', 'Categories', 'Colours and order');
+    h += item('merchants', 'Merchants', 'Defaults and merge');
     h += item('descriptions', 'Descriptions');
     h += item('payments', 'Payment Methods');
     h += item('clients', 'Clients & Projects');
-    h += item('templates', 'Quick Templates');
     h += item(
       'reading',
       'Reading Receipts',
@@ -127,7 +126,7 @@
         (s.ocrConsent ? ' checked' : '') +
         '> Read With Claude</label><label class="check"><input type="checkbox" id="rd-auto"' +
         (s.ocrAuto !== false ? ' checked' : '') +
-        '> Read automatically after scanning</label><label class="field"><span>Most Per Day (1–50)</span><input id="rd-cap" inputmode="numeric" value="' +
+        '> Read Automatically After Scanning</label><label class="field"><span>Most Per Day (1–50)</span><input id="rd-cap" inputmode="numeric" value="' +
         esc(s.ocrDailyCap || 10) +
         '"></label>' +
         (s.ocrConsentAt
@@ -164,23 +163,37 @@
   }
 
   // ---- Backup & Restore (ST-05) ----
+  function lastText(s) {
+    return s.lastBackupAt
+      ? esc(new Date(s.lastBackupAt).toLocaleString('en-GB') + (s.lastBackupKind ? ' (' + s.lastBackupKind + ')' : ''))
+      : '<span class="badge warn">Never</span>';
+  }
+  var COUNT_NAMES = {
+    expenses: 'expenses',
+    logs: 'logs',
+    merchants: 'merchants',
+    categories: 'categories',
+    descriptions: 'descriptions',
+    clients: 'clients',
+    payments: 'payment methods',
+    documents: 'files'
+  };
   function backup() {
     var s = Store.settings();
     var b = Store.backup();
     var p = XT.panel({
       title: 'Backup & Restore',
       body:
-        '<div class="card"><div><b>Last successful backup</b><br>' +
-        (s.lastBackupAt
-          ? new Date(s.lastBackupAt).toLocaleString('en-GB') + ' (' + esc(s.lastBackupKind || '') + ')'
-          : '<span class="badge warn">Never</span>') +
+        '<div class="card"><div><b>Last Successful Backup</b><br><span id="bk-last">' +
+        lastText(s) +
+        '</span>' +
         '</div><div class="muted small" style="margin-top:6px">' +
-        Object.keys(b.counts)
+        Object.keys(COUNT_NAMES)
           .filter(function (k) {
             return b.counts[k];
           })
           .map(function (k) {
-            return b.counts[k] + ' ' + k;
+            return b.counts[k] + ' ' + COUNT_NAMES[k];
           })
           .join(' · ') +
         '</div></div>' +
@@ -241,6 +254,7 @@
       s2.lastBackupAt = new Date().toISOString();
       s2.lastBackupKind = kind;
       Store.put('settings', 'owner', s2, null);
+      XT.$('#bk-last', p).innerHTML = lastText(s2);
     }
     XT.$('#bk-json', p).onclick = function () {
       var data = JSON.stringify(Store.backup(), null, 1);
@@ -461,6 +475,20 @@
         return b.at.localeCompare(a.at);
       })
       .slice(0, 300);
+    var NAMES = {
+      expenses: 'Expense',
+      logs: 'Log',
+      entities: 'Business',
+      categories: 'Category',
+      merchants: 'Merchant',
+      descriptions: 'Description',
+      payments: 'Payment Method',
+      clients: 'Client',
+      vatcodes: 'VAT Rate',
+      documents: 'File',
+      settings: 'Settings',
+      exports: 'Export'
+    };
     var label = function (a) {
       var r = a.after || a.before || {};
       return a.col === 'expenses'
@@ -490,9 +518,7 @@
           .map(function (a) {
             return (
               '<div class="row" style="cursor:default"><span class="main"><span class="t">' +
-              esc(a.action[0].toUpperCase() + a.action.slice(1)) +
-              ' · ' +
-              esc(a.col) +
+              esc((NAMES[a.col] || a.col) + ' · ' + a.action[0].toUpperCase() + a.action.slice(1)) +
               '</span><br><span class="s">' +
               esc(label(a)) +
               (a.reason ? ' · ' + esc(a.reason) : '') +
@@ -532,7 +558,7 @@
               );
             })
             .join('')
-        : '<div class="empty">No problems recorded. 👍</div>'
+        : '<div class="empty">No problems recorded.</div>'
     });
   }
 

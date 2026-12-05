@@ -1,5 +1,5 @@
 /* Xpense Trak settings lists (spec REF-01 to REF-04, VAT-01, S05 Settings): Merchants, Categories, Descriptions,
-   Payment Methods, Clients / Projects, Quick Templates, Entities (with VAT registration) and VAT Rates.
+   Payment Methods, Clients / Projects, Entities (with VAT registration) and VAT Rates.
    One generic list + form, driven by SCHEMA below. Anything used by an expense is archived, never deleted, so old
    records keep their meaning; merchants can be merged after review. VAT rate changes add a new dated version. */
 (function () {
@@ -84,20 +84,6 @@
         {k: 'name', label: 'Name', type: 'text', req: true},
         {k: 'fav', label: 'Favourite', type: 'check'}
       ]
-    },
-    templates: {
-      title: ['Quick Template', 'Quick Templates'],
-      name: 'name',
-      fields: [
-        {k: 'name', label: 'Template Name', type: 'text', req: true},
-        {k: 'merchantId', label: 'Merchant', type: 'select', options: refOpts('merchants')},
-        {k: 'description', label: 'Description', type: 'text'},
-        {k: 'categoryId', label: 'Category', type: 'select', options: refOpts('categories')},
-        {k: 'paymentId', label: 'Payment', type: 'select', options: refOpts('payments')},
-        {k: 'clientId', label: 'Client', type: 'select', options: refOpts('clients')},
-        {k: 'vatCodeId', label: 'VAT Rate (a suggestion)', type: 'select', options: refOpts('vatcodes', 'None')}
-      ],
-      note: 'A template fills in who, what and how. It never sets a date, an amount or a receipt, and never posts anything by itself.'
     },
     entities: {
       title: ['Business', 'Businesses'],

@@ -977,7 +977,10 @@ svg.trend .val {
 }
 .rank.check {
   min-height: 46px;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: center;
+  text-align: left;
 }
 .vat-row {
   padding: 10px 2px;
@@ -1436,4 +1439,10 @@ input[type='file']::file-selector-button {
   background: var(--surface);
   color: var(--fg);
   cursor: pointer;
+}
+
+.banner a {
+  white-space: nowrap;
+  display: inline-block;
+  padding: 6px 0;
 }

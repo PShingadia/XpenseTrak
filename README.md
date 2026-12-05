@@ -36,7 +36,7 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/core.js` | Page helpers, dialogs, panels, look-ups, the first-run lists, the monthly roll-over, the router helper. |
 | `js/starter.js` | Starting lists from the 2026 reclaim workbooks (merchants, descriptions, clients, MasterCard), the category list, log names; added once without duplicates. |
 | `js/safety.js` | Automatic copies of every record on the device (daily, and before a restore or import), restorable from Backup. |
-| `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description, Quick Template) and merchant defaults. |
+| `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description) and merchant defaults. |
 | `js/vat.js` | The VAT editor: one or more rates, from the document or calculated. |
 | `js/reading.js` | Read With Claude: opt-in, fills the form, checks the arithmetic and highlights uncertain values. |
 | `js/expense.js` | The one expense form (scan or manual), receipt type, templates, files, save, void, details. |

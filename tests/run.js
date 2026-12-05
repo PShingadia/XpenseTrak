@@ -175,6 +175,7 @@ t('first launch: Current Logs shows this month’s logs only, seeded lists', asy
     });
     const s = Store.settings();
     s.starterVersion = 2;
+    s.lastLogId = 'log-ent-personal-2026-12'; // the last expense went into Personal
     Store.put('settings', 'owner', s);
     Starter.apply();
     return {
@@ -188,6 +189,18 @@ t('first launch: Current Logs shows this month’s logs only, seeded lists', asy
   await page.goto(url + '/#/archive');
   await page.waitForSelector('.head');
   eq(await page.locator('.logcard', {hasText: 'Personal'}).count(), 0, 'Personal not in the archive');
+  // New Expense never lands in an archived log: it picks the business's current log
+  await page.goto(url + '/#/logs');
+  await h.tap('#new-exp');
+  await page.waitForSelector('.expense-panel');
+  ok((await h.text('[data-row="log"] .val')).includes('AM Ltd'), 'New Expense goes to AM Ltd');
+  eq(await page.locator('.expense-panel .banner', {hasText: 'archived'}).count(), 0, 'not read-only');
+  eq(
+    await page.locator('[data-row="template"],[data-act="numbers"],[data-act="tpl"]').count(),
+    0,
+    'no templates or numbers'
+  );
+  await h.panelBack();
   eq(await page.evaluate(() => Store.all('vatcodes').length), 7);
   ok((await page.evaluate(() => Store.all('categories').length)) >= 10);
   await shot(page, '01-current-logs');
@@ -335,6 +348,78 @@ t('AT-02: offline save waits as Uploading, then finishes once; nothing duplicate
   const cloud = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('fake-cloud')).files).length);
   eq(cloud, 1, 'one file in the cloud');
 });
+
+t(
+  'December 2026 as in XpenseTracker: five expenses through the form, totals and Claim CSV agree',
+  async ({page, h}) => {
+    const pick = async (row, q) => {
+      await page.click('[data-row="' + row + '"]');
+      await page.fill('#pk-q', q);
+      await h.wait(100);
+      const exact = page
+        .locator('#pk-list [data-id]')
+        .filter({has: page.locator('.t', {hasText: new RegExp('^' + q + '(\\s*Default)?$')})});
+      if (await exact.count()) await exact.first().click();
+      else await page.click('#pk-list [data-add]');
+      await h.wait(150);
+    };
+    const rows = [
+      ['2026-12-01', '38.45', 'Piacenza', 'Business Meal', 'Client Meal', 'MasterCard', '£6.41'],
+      ['2026-12-03', '19.50', 'Pho', 'Business Meal', 'Client Meal', 'MasterCard', '£3.25'],
+      ['2026-12-04', '18.13', 'House Of Dosai', 'Business Meal', 'Client Meal', 'MasterCard', '£3.02'],
+      ['2026-12-04', '731.95', 'J Mills', 'Other', 'Heating Repair', 'Cash', '£121.99'],
+      ['2026-12-05', '14.70', 'Tea Shop', 'Business Meal', 'Client Meal', 'MasterCard', '£2.45']
+    ];
+    for (const [date, amt, merchant, cat, desc, pay, vat] of rows) {
+      await page.goto(url + '/#/logs');
+      await page.waitForSelector('#new-exp');
+      await page.click('#new-exp');
+      await page.waitForSelector('#x-amount');
+      await page.fill('#x-date', date);
+      await page.dispatchEvent('#x-date', 'change');
+      await page.fill('#x-amount', amt);
+      await page.locator('#x-amount').blur();
+      await pick('category', cat);
+      await pick('description', desc);
+      await pick('merchant', merchant);
+      await pick('payment', pay);
+      await pick('client', 'Alexander Mansell Ltd');
+      eq(await h.text('[data-row="vat"] .val'), vat, merchant + ' VAT at the default 20%');
+      await page.click('#x-save');
+      await page.waitForSelector('.expense-panel', {state: 'detached'});
+    }
+    await page.goto(url + '/#/logs');
+    await page.waitForSelector('.logcard');
+    ok((await h.text('.logcard')).includes('£822.73'), 'Current Logs card shows £822.73');
+    await page.goto(url + '/#/log/log-ent-amltd-2026-12');
+    await page.waitForSelector('.total-hero');
+    eq(await h.logTotal(), '£822.73', 'log total as in XpenseTracker');
+    ok((await h.text('.card')).includes('VAT £137.12'), 'VAT £137.12');
+    // the Claim CSV from Review & Export
+    await page.evaluate(() => {
+      navigator.share = undefined;
+      navigator.canShare = undefined;
+    });
+    await page.locator('.row', {hasText: 'Review & Export'}).click();
+    await page.waitForSelector('[data-do="csv"]');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('[data-do="csv"]')]);
+    const csv = fs
+      .readFileSync(await d.path(), 'utf8')
+      .replace(/^﻿/, '')
+      .split(/\r?\n/);
+    eq(csv[2], 'Total: £ 822.73');
+    eq(csv[5], 'Date,Merchant,Description,Currency,Category,Payment,Receipt - Excel Link,Amount,VAT,Cost');
+    eq(csv[6], '01/12/2026,Piacenza,Client Meal,GBP,Business Meal,MasterCard,,38.45,6.41,32.04');
+    ok(csv.includes('04/12/2026,J Mills,Heating Repair,GBP,Other,Cash,,731.95,121.99,609.96'), 'J Mills row');
+    ok(csv.includes(',,,,,,,822.73,137.12,685.61'), 'totals row');
+    // Analytics for this month agrees
+    await page.goto(url + '/#/analytics');
+    await page.locator('.chip', {hasText: 'This Month'}).click();
+    await h.wait(300);
+    ok((await h.text('.hero')).includes('£822.73'), 'Analytics agrees');
+    ok((await h.text('.hero')).includes('£137.12'), 'Analytics VAT agrees');
+  }
+);
 
 t('AT-LOG-01: January launch makes one January log; archive and restore December', async ({browser}) => {
   let {ctx, page, h} = await open(browser);
@@ -489,65 +574,51 @@ t('AT-LOG-02/03: move £78 to January; log totals change, date-based December st
   ok(/same business/.test(err), 'entity isolation');
 });
 
-t(
-  'AT-UX-01..04: selectors keep the draft; type to filter; swipe to delete with Undo; templates copy no amounts',
-  async ({page, h}) => {
-    await h.tap('[data-log="log-ent-amltd-2026-12"]');
-    await h.tap('#log-new');
-    await page.fill('#x-amount', '45.60');
-    await page.fill('#x-notes', 'team lunch');
-    // merchant added inline, then favourited
-    await page.click('[data-row="merchant"]');
-    await page.fill('#pk-q', 'Wagamama');
-    await page.click('#pk-list [data-add]');
-    ok((await h.text('[data-row="merchant"] .val')).includes('Wagamama'));
-    await page.click('[data-row="category"]');
-    await page.fill('#pk-q', 'Business Meal');
-    await page.locator('#pk-list [data-id]').first().click();
-    // description: type a new one, then pick it again by typing part of it
-    await page.click('[data-row="description"]');
-    await page.fill('#pk-q', 'Client lunch');
-    await h.panelRight();
-    eq(await h.text('[data-row="description"] .val'), 'Client lunch');
-    await page.click('[data-row="description"]');
-    ok((await page.locator('#pk-list [data-id]').count()) >= 20, 'every description is listed');
-    await shot(page, '13-descriptions');
-    await page.fill('#pk-q', 'client l');
-    eq(await page.locator('#pk-list [data-id]').count(), 1, 'filtered as you type');
-    await page.locator('#pk-list [data-id]').first().click();
-    eq(await h.text('[data-row="description"] .val'), 'Client lunch');
-    eq(await page.inputValue('#x-amount'), '45.60', 'amount kept');
-    eq(await page.inputValue('#x-notes'), 'team lunch', 'notes kept');
-    await shot(page, '04-new-expense');
-    // save as template, then a new expense from it has no amount or date copied
-    await page.click('[data-act="tpl"]');
-    await h.reason('Lunch');
-    await page.click('#x-save');
-    await page.waitForSelector('.expense-panel', {state: 'detached'});
-    await h.tap('#log-new');
-    await page.click('[data-row="template"]');
-    await page.locator('.panel .row', {hasText: 'Lunch'}).click();
-    eq(await page.inputValue('#x-amount'), '', 'no amount copied');
-    ok((await h.text('[data-row="merchant"] .val')).includes('Wagamama'));
-    eq(await page.locator('.thumb').count(), 0, 'no files copied');
-    // swipe a client left to delete it (asks first, Undo puts it back)
-    await page.click('[data-row="client"]');
-    await page.waitForTimeout(300);
-    const mod = await page.evaluate(() => Store.all('clients').find(c => c.name === 'MoD').id);
-    await swipe(page, '#pk-list [data-id="' + mod + '"]', -200);
-    await page.waitForTimeout(300);
-    await page.click('[data-del="' + mod + '"]');
-    ok((await h.text('.dialog')).includes('Delete MoD?'), 'asks first');
-    await h.ok();
-    eq(await page.locator('#pk-list [data-id="' + mod + '"]').count(), 0, 'gone from the list');
-    await page.click('#toast button');
-    eq(await page.locator('#pk-list [data-id="' + mod + '"]').count(), 1, 'Undo');
-    await h.panelBack();
-    await page.click('[data-row="merchant"]');
-    await page.waitForTimeout(300);
-    await shot(page, '05-merchant-selector');
-  }
-);
+t('AT-UX-01..04: selectors keep the draft; type to filter; swipe to delete with Undo', async ({page, h}) => {
+  await h.tap('[data-log="log-ent-amltd-2026-12"]');
+  await h.tap('#log-new');
+  await page.fill('#x-amount', '45.60');
+  await page.fill('#x-notes', 'team lunch');
+  // merchant added inline, then favourited
+  await page.click('[data-row="merchant"]');
+  await page.fill('#pk-q', 'Wagamama');
+  await page.click('#pk-list [data-add]');
+  ok((await h.text('[data-row="merchant"] .val')).includes('Wagamama'));
+  await page.click('[data-row="category"]');
+  await page.fill('#pk-q', 'Business Meal');
+  await page.locator('#pk-list [data-id]').first().click();
+  // description: type a new one, then pick it again by typing part of it
+  await page.click('[data-row="description"]');
+  await page.fill('#pk-q', 'Client lunch');
+  await h.panelRight();
+  eq(await h.text('[data-row="description"] .val'), 'Client lunch');
+  await page.click('[data-row="description"]');
+  ok((await page.locator('#pk-list [data-id]').count()) >= 20, 'every description is listed');
+  await shot(page, '13-descriptions');
+  await page.fill('#pk-q', 'client l');
+  eq(await page.locator('#pk-list [data-id]').count(), 1, 'filtered as you type');
+  await page.locator('#pk-list [data-id]').first().click();
+  eq(await h.text('[data-row="description"] .val'), 'Client lunch');
+  eq(await page.inputValue('#x-amount'), '45.60', 'amount kept');
+  eq(await page.inputValue('#x-notes'), 'team lunch', 'notes kept');
+  await shot(page, '04-new-expense');
+  // swipe a client left to delete it (asks first, Undo puts it back)
+  await page.click('[data-row="client"]');
+  await page.waitForTimeout(300);
+  const mod = await page.evaluate(() => Store.all('clients').find(c => c.name === 'MoD').id);
+  await swipe(page, '#pk-list [data-id="' + mod + '"]', -200);
+  await page.waitForTimeout(300);
+  await page.click('[data-del="' + mod + '"]');
+  ok((await h.text('.dialog')).includes('Delete MoD?'), 'asks first');
+  await h.ok();
+  eq(await page.locator('#pk-list [data-id="' + mod + '"]').count(), 0, 'gone from the list');
+  await page.click('#toast button');
+  eq(await page.locator('#pk-list [data-id="' + mod + '"]').count(), 1, 'Undo');
+  await h.panelBack();
+  await page.click('[data-row="merchant"]');
+  await page.waitForTimeout(300);
+  await shot(page, '05-merchant-selector');
+});
 
 t(
   'Read With Claude fills the same form; low-confidence values are highlighted and must be confirmed',
@@ -1043,7 +1114,9 @@ let url;
       console.log('ok   ' + test.name + ' (' + (Date.now() - started) + ' ms)');
     } catch (e) {
       fail++;
-      console.log('FAIL ' + test.name + '\n     ' + e.message.split('\n')[0]);
+      console.log(
+        'FAIL ' + test.name + '\n     ' + e.message.split('\n')[0] + (process.env.STACK ? '\n' + e.stack : '')
+      );
       if (o && SHOTS)
         await o.page.screenshot({
           path: path.join(SHOTS, 'FAIL-' + test.name.slice(0, 20).replace(/\W+/g, '_') + '.png')

@@ -1,5 +1,5 @@
 /* Xpense Trak: the one expense form, for scanned and manual entries alike (spec UX-02, CAP-01 to CAP-06, VAT-02).
-   Order: Date, Amount, VAT, Category, Payment, Client, Description, Merchant, Receipt, Files, Quick Template, Notes.
+   Order: Date, Amount, VAT, Category, Payment, Client, Description, Merchant, Files, Notes.
    Scan Receipt or Invoice is at the top; what Claude reads fills the same form and anything uncertain is
    highlighted until you look at it. Saving: files first (uploaded and checked), then the expense. Offline, the
    expense waits on this device as Pending and finishes by itself when signal returns. */
@@ -219,6 +219,12 @@
   // ---- the form ----
   var cur = null; // {f, p}
 
+  // A new expense can only go into an active log of an active business
+  function usableLog(id) {
+    var l = id && XT.get('logs', id);
+    var e = l && XT.get('entities', l.entityId);
+    return !!(l && l.status === 'active' && e && e.active !== false && !e.archived);
+  }
   function open(opts) {
     var f;
     if (opts.id) {
@@ -230,11 +236,15 @@
       var lg = src && XT.get('logs', src.logId);
       f = copyOf(opts.copyOf, lg && lg.status === 'active' ? lg.id : Store.settings().lastLogId);
     } else f = blank(opts.logId || Store.settings().lastLogId);
-    if (!f.logId || !XT.get('logs', f.logId)) {
-      // no log chosen yet: this month's business log first
-      var a = XT.logsActive().sort(function (x, y) {
-        return x.group.localeCompare(y.group) || y.start.localeCompare(x.start);
-      })[0];
+    if (!opts.id && !usableLog(f.logId)) {
+      // no usable log (none chosen, archived, or its business retired): newest active log first
+      var a = XT.logsActive()
+        .filter(function (l) {
+          return usableLog(l.id);
+        })
+        .sort(function (x, y) {
+          return x.group.localeCompare(y.group) || y.start.localeCompare(x.start);
+        })[0];
       if (!a) return XT.toast('Create a log first.');
       f = blank(a.id);
     }
@@ -462,7 +472,6 @@
           })
           .join('') +
         '</div>';
-    h += row('template', 'Quick Template', 'Choose', false);
     h +=
       '<div class="frow" data-row="notes" style="cursor:default"><span class="lbl">Notes</span><input id="x-notes" placeholder="Optional" value="' +
       esc(f.notes) +
@@ -499,10 +508,6 @@
       if (!ro && f.status !== 'void')
         h +=
           '<button class="row" data-act="move"><span class="main t">Move to Log</span><span class="chev">›</span></button>';
-      if (!ro)
-        h +=
-          '<button class="row" data-act="numbers"><span class="main t">Receipt Numbers</span><span class="chev">›</span></button>' +
-          '<button class="row" data-act="tpl"><span class="main t">Save as Quick Template</span><span class="chev">›</span></button>';
       if (!ro && f.status !== 'void')
         h +=
           '<button class="row" data-act="void"><span class="main t" style="color:var(--bad)">Void Expense</span></button>';
@@ -510,9 +515,6 @@
         h += '<button class="row" data-act="unvoid"><span class="main t">Restore Expense</span></button>';
       h +=
         '<button class="row" data-act="details"><span class="main t">Details &amp; History</span><span class="chev">›</span></button></div>';
-    } else if (!ro) {
-      h +=
-        '<div class="list" style="margin-top:12px"><button class="row" data-act="numbers"><span class="main t">Receipt Numbers</span><span class="chev">›</span></button><button class="row" data-act="tpl"><span class="main t">Save as Quick Template</span><span class="chev">›</span></button></div>';
     }
     XT.$('.panel-body', p).innerHTML = h;
     // thumbnails of photos
@@ -682,8 +684,6 @@
           draw();
         }
       });
-
-    if (key === 'template') return pickTemplate();
   }
 
   // ---- where the receipt comes from: camera, photo library, or a saved / emailed file ----
@@ -700,119 +700,6 @@
       'Emailed receipt? In Mail, tap the attachment, then Share › Save to Files, and choose it here.'
     ).then(function (id) {
       if (id && cur) XT.$('#' + id, cur.p).click();
-    });
-  }
-
-  // ---- receipt / invoice number and supplier VAT number (Claude fills them when it reads a receipt) ----
-  function numbersEditor() {
-    var f = cur.f;
-    var p = XT.panel({
-      title: 'Receipt Numbers',
-      right: {
-        label: 'Done',
-        fn: function () {
-          f.invoiceNumber = XT.$('#rc-inv', p).value;
-          f.supplierVatNumber = XT.$('#rc-vatno', p).value.trim();
-          XT.closePanel(p);
-          draw();
-        }
-      },
-      body:
-        '<label class="field"><span>Receipt / Invoice Number</span><input id="rc-inv" autocomplete="off" value="' +
-        esc(f.invoiceNumber) +
-        '"></label><label class="field"><span>Supplier VAT Number</span><input id="rc-vatno" autocomplete="off" value="' +
-        esc(f.supplierVatNumber) +
-        '"></label><p class="muted small">Optional. Read With Claude fills these in from the receipt.</p>'
-    });
-  }
-
-  // ---- Quick Templates (REF-03): never amounts, dates or files; confirm before replacing anything ----
-  function pickTemplate() {
-    var f = cur.f;
-    var ts = Store.all('templates')
-      .filter(function (t) {
-        return !t.archived;
-      })
-      .sort(function (a, b) {
-        return a.name.localeCompare(b.name);
-      });
-    Pickers.choose(
-      'Quick Template',
-      ts.map(function (t) {
-        return {id: t.id, name: t.name, sub: tplSummary(t)};
-      }),
-      null,
-      function (it) {
-        var t = Store.get('templates', it.id);
-        var map = {
-          merchantId: 'Merchant',
-          description: 'Description',
-          categoryId: 'Category',
-          paymentId: 'Payment',
-          clientId: 'Client'
-        };
-        var replacing = Object.keys(map).filter(function (k) {
-          return t[k] && f[k] && f[k] !== t[k];
-        });
-        var apply = function () {
-          Object.keys(map).forEach(function (k) {
-            if (t[k]) f[k] = t[k];
-          });
-          if (t.merchantId) f.merchantName = XT.nameOf('merchants', t.merchantId);
-          if (t.vatCodeId) VatForm.setSingle(f, t.vatCodeId);
-          draw();
-          XT.toast('Applied ' + t.name + '. Check the amount and VAT.');
-        };
-        if (!replacing.length) return apply();
-        XT.confirmBox({
-          title: 'Apply ' + t.name + '?',
-          text:
-            'This replaces: ' +
-            replacing
-              .map(function (k) {
-                return map[k];
-              })
-              .join(', ') +
-            '. Date, amount and files are never changed.',
-          ok: 'Apply'
-        }).then(function (y) {
-          if (y) apply();
-        });
-      },
-      'No templates yet. Fill in an expense and choose Save as Quick Template.'
-    );
-  }
-  function tplSummary(t) {
-    return [
-      XT.nameOf('merchants', t.merchantId),
-      t.description,
-      XT.nameOf('categories', t.categoryId),
-      XT.nameOf('payments', t.paymentId),
-      XT.nameOf('clients', t.clientId),
-      t.vatCodeId ? XT.nameOf('vatcodes', t.vatCodeId) + ' VAT' : ''
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  }
-  function saveTemplate() {
-    var f = cur.f;
-    XT.confirmBox({
-      title: 'Save as Quick Template',
-      text: 'Saves the merchant, description, category, payment, client and VAT rate. Never the date, amount or files.',
-      reason: 'Template Name',
-      ok: 'Save'
-    }).then(function (name) {
-      if (!name) return;
-      Store.put('templates', Money.uuid(), {
-        name: name,
-        merchantId: f.merchantId,
-        description: f.description,
-        categoryId: f.categoryId,
-        paymentId: f.paymentId,
-        clientId: f.clientId,
-        vatCodeId: f.allocs.length === 1 ? f.allocs[0].codeId : null
-      });
-      XT.toast('Saved template ' + name + '.');
     });
   }
 
@@ -974,7 +861,12 @@
                 Money.fmt(d.grossMinor, d.currency) +
                 (d.invoiceNumber ? ', no. ' + d.invoiceNumber : '')
             ) +
-            '. If it’s the same expense, attach this file to that one instead. Save as a separate expense?',
+            (f.docs.some(function (x) {
+              return !Store.get('documents', x.id);
+            })
+              ? '. If it’s the same expense, attach this file to that one instead.'
+              : '.') +
+            ' Save as a separate expense?',
           reason: 'Why It’s Not a Duplicate',
           ok: 'Save Separately'
         }).then(function (why) {
@@ -1115,8 +1007,6 @@
   // ---- More: move, void, restore, details ----
   function act(a) {
     var f = cur.f;
-    if (a === 'tpl') return saveTemplate();
-    if (a === 'numbers') return numbersEditor();
     if (a === 'move')
       return Logs.pickMove([f.id], function () {
         XT.closePanel(cur.p);
