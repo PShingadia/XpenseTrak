@@ -3,7 +3,7 @@
    Libraries and fonts: cached after first use.
    Your data and receipts always go to Supabase (the app keeps its own offline copy in IndexedDB).
    Bump VERSION on every change so phones pick up the new files. */
-const VERSION = 'xpense-v8';
+const VERSION = 'xpense-v9';
 const CORE = [
   './',
   './index.html',
@@ -30,9 +30,9 @@ const CORE = [
   './js/gestures.js',
   './js/main.js',
   './manifest.webmanifest',
-  './apple-touch-icon.png',
-  './icon-192.png',
-  './icon-512.png'
+  './apple-touch-icon-ring.png',
+  './icon-ring-192.png',
+  './icon-ring-512.png'
 ];
 const STATIC = /cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com/;
 
