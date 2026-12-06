@@ -260,10 +260,6 @@
         return (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name));
       });
   }
-  function catIcon(id) {
-    var c = get('categories', id);
-    return c ? c.icon || '•' : '🧾';
-  }
   // A category's badge: its initials in its colour on a soft tint (clean, no emoji)
   function catBadge(id) {
     var c = get('categories', id);
@@ -464,7 +460,6 @@
     get: get,
     nameOf: nameOf,
     active: active,
-    catIcon: catIcon,
     catBadge: catBadge,
     catColour: catColour,
     logsActive: logsActive,

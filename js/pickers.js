@@ -44,7 +44,6 @@
     var id = Money.uuid();
     var rec = {name: name.trim(), fav: false};
     if (col === 'categories') {
-      rec.icon = '🧾';
       rec.colour = '#8a94a6';
       rec.order = Store.all('categories').length;
     }
@@ -281,7 +280,7 @@
     return Store.get('descriptions', id);
   }
 
-  // A plain choice from a short list: [{id, name, sub}] (logs, entities, VAT codes, templates)
+  // A plain choice from a short list: [{id, name, sub}] (logs, entities, VAT codes)
   function choose(title, items, current, onPick, empty) {
     var p = XT.panel({
       title: title,

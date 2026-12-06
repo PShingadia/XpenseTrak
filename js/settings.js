@@ -43,7 +43,6 @@
       ordered: true,
       fields: [
         {k: 'name', label: 'Name', type: 'text', req: true},
-        {k: 'icon', label: 'Icon (an emoji)', type: 'text'},
         {k: 'colour', label: 'Colour', type: 'colour'},
         {
           k: 'parentId',
@@ -294,7 +293,6 @@
             rec.defaults = {};
           }
           if (col === 'categories') {
-            rec.icon = '🧾';
             rec.colour = '#8a94a6';
             rec.order = Store.all('categories').length;
           }

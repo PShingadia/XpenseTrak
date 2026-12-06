@@ -5,7 +5,7 @@
    signal returns (spec EXP-03). Every create, edit, void, move, archive and export is written to the `audit`
    collection with what it was before and after (spec ST-04).
    Collections: entities, logs, expenses, documents, merchants, categories, descriptions, payments, clients,
-   templates, vatcodes, settings, audit, exports. */
+   vatcodes, settings, audit, exports. */
 (function () {
   'use strict';
 
