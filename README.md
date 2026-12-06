@@ -39,12 +39,12 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description) and merchant defaults. |
 | `js/vat.js` | The VAT editor: one or more rates, from the document or calculated. |
 | `js/reading.js` | Read With Claude: opt-in, fills the form, checks the arithmetic and highlights uncertain values. |
-| `js/expense.js` | The one expense form (scan or manual), receipt type, templates, files, save, void, details. |
+| `js/expense.js` | The one expense form (scan or manual), files, refund, save, copy, move, void, details. |
 | `js/logs.js` | Current Logs, Archived Logs, a log's grouped list, new log, archive and restore, move. |
 | `js/csv.js` | CSV formats from the spec, CSV reading, ZIP writing. Pure; unit-tested. |
 | `js/exports.js` | `select()` (the one query behind exports and analytics), the Export screen, the ZIP with receipts. |
 | `js/analytics.js` | Analytics: filters, KPIs, trend, breakdowns, VAT views, data quality, drill-through. |
-| `js/settings.js` | Settings lists: merchants (merge), categories, descriptions, payments, clients, templates, entities, VAT rates. |
+| `js/settings.js` | Settings lists: merchants (merge), categories, descriptions, payments, clients, businesses, VAT rates. |
 | `js/more.js` | The More tab: backup and restore, storage, activity, import from XpenseTracker, receipt-reading settings. |
 | `js/assistant.js` | The Ask tab: a quiet assistant that answers from your records and opens drafts or suggestions for you to confirm. |
 | `js/gestures.js` | Swipe an expense row left for Move / Void, right for Copy; pull down to sync. |
@@ -106,7 +106,8 @@ a real account. It checks:
 
 - AT-01 to AT-04: capture, duplicates, offline and retry, totals, CSV and ZIP
 - AT-LOG-01 to AT-LOG-03: roll-over, archive and restore, move
-- AT-UX-01 to AT-UX-05: selectors, templates, Title Case, 44 px targets
+- AT-UX-01 to AT-UX-05: selectors, Title Case, 44 px targets
+- New Expense goes to an active log; Pravin's December 2026 typed in through the form agrees with Analytics and the Claim CSV
 - Read With Claude, document links, backup and restore, import, VAT rate versions
 - light and dark, at 320 px, 430 px and 1280 px
 

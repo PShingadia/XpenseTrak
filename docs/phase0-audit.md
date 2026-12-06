@@ -56,7 +56,7 @@ Done and covered by automated checks:
   printed, calculated and manual sources kept apart; recoverable VAT % per expense; VAT registration per entity,
   with an optional start date.
 - Merchants (favourites, recent, aliases, defaults, merge), descriptions (replace or append, by category), categories
-  (icon, colour, order, subcategories), payment methods, clients and projects, Quick Templates.
+  (icon, colour, order, subcategories), payment methods, clients and projects. (Quick Templates and Receipt Numbers were removed on 5 Dec at Pravin's request.)
 - Analytics: filters, KPIs, previous-period change, monthly trend, category, merchant, scope, payment and weekday
   breakdowns, VAT by rate and by entity, data quality, drill-through and export of a selection.
 - Exports: the CSV contract (35 columns, BOM, RFC 4180, formula injection neutralised). The ZIP adds

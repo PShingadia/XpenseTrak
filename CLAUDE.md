@@ -60,6 +60,18 @@ taken and what's still open.
   browser checks, which use a stand-in Supabase (`tests/fakes.js`) and never his account. Add a check for anything
   new.
 
+## Where things stand (updated 6 Dec 2026)
+- v17, commit `55c9a79`. Restore points: `2f762a3` (v16), `42d367f` (v15), `268160f` (v14). Tabs: Logs, Analytics,
+  Ask, More. 16 unit tests and 20 browser checks pass.
+- Removed at Pravin's request: Personal (5 Dec), the Receipt type box, Ask's suggestion buttons, Receipt Numbers and
+  Quick Templates. Don't bring them back without asking.
+- His 2026 expenses (137, £14,272.95) were imported from his old app, XpenseTracker. His December (5 expenses,
+  £822.73) is still in the old app; a browser check types it in and checks the totals.
+- **Next:** the 137 imported expenses have no receipts attached (the files didn't match on import). Ask Pravin for a
+  few receipt file names, then attach the files to the existing expenses without importing again. Receipts are
+  about 50 MB, well within Supabase's 1 GB free file storage.
+- The shared handover note for all three apps is `claude/handover.md` in the claude.ai project "App Development".
+
 ## Git
 - Commit as `-c user.name=Claude -c user.email=noreply@anthropic.com`; push with `git -c push.negotiate=true push`.
 - Use commit hashes as restore points.
