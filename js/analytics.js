@@ -415,7 +415,7 @@
     var q = [
       [
         'evidence',
-        'No Receipt Attached',
+        'Without a Receipt',
         list.filter(function (e) {
           return dq(e, 'evidence');
         }).length
@@ -442,7 +442,10 @@
             '"><span class="rank-top"><span class="lab">' +
             x[1] +
             '</span>' +
-            (x[2] ? '<span class="badge warn">' + x[2] + '</span>' : '<span class="badge ok">None</span>') +
+            // not every expense has a receipt, so that count is for information only
+            (!x[2]
+              ? '<span class="badge ok">None</span>'
+              : '<span class="badge' + (x[0] === 'evidence' ? '' : ' warn') + '">' + x[2] + '</span>') +
             '</span></button>'
           );
         })

@@ -61,13 +61,14 @@ taken and what's still open.
   new.
 
 ## Where things stand (updated 6 Dec 2026)
-- v19 (the expense form split into expenserecord.js, expenseactions.js and expense.js). Restore points: `c2a5f4d` (v18), `55c9a79` (v17), `2f762a3` (v16), `42d367f` (v15), `268160f` (v14). Tabs: Logs, Analytics,
+- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
   Ask, More. 16 unit tests and 20 browser checks pass.
 - Removed at Pravin's request: Personal (5 Dec), the Receipt type box, Ask's suggestion buttons, Receipt Numbers and
   Quick Templates. Don't bring them back without asking.
 - His 2026 expenses (137, £14,272.95) were imported from his old app, XpenseTracker. His December (5 expenses,
   £822.73) is still in the old app; a browser check types it in and checks the totals.
-- **Next:** the 137 imported expenses have no receipts attached (the files didn't match on import). Ask Pravin for a
+- Not every expense has a receipt; that's normal (Pravin, 6 Dec), so don't flag it as a problem.
+- **Next:** Pravin will send the receipts he has, to attach to the 137 imported expenses. They have no receipts attached (the files didn't match on import). Ask Pravin for a
   few receipt file names, then attach the files to the existing expenses without importing again. Receipts are
   about 50 MB, well within Supabase's 1 GB free file storage.
 - The shared handover note for all three apps is `claude/handover.md` in the claude.ai project "App Development".

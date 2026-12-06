@@ -1471,3 +1471,13 @@ input[type='file']::file-selector-button {
   font-size: 13px;
   color: var(--muted);
 }
+
+.row .v .rcpt {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.row .v .rcpt .icon {
+  width: 16px;
+  height: 16px;
+}

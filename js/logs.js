@@ -255,7 +255,6 @@
       Money.fmt(t.vat) +
       (t.unknownVat ? ' (' + t.unknownVat + ' unknown)' : '') +
       (t.refunds ? ' · Refunds ' + Money.fmt(t.refunds) : '') +
-      (t.missingEvidence ? ' · <span class="badge warn">' + t.missingEvidence + ' without receipt</span>' : '') +
       (t.fxMissing ? ' · <span class="badge warn">' + t.fxMissing + ' missing FX</span>' : '') +
       '</div></div>';
     if (archived)
@@ -441,11 +440,11 @@
       (e.grossMinor < 0 ? ' neg' : '') +
       '">' +
       Money.fmt(e.grossMinor, e.currency) +
-      '<br><span class="s" title="' +
-      ((e.docIds || []).length ? 'Receipt attached' : 'No receipt') +
-      '">' +
-      ((e.docIds || []).length ? '📎' : '<span style="color:var(--warn)">No Receipt</span>') +
-      '</span></span></button>'
+      // a camera when a receipt is attached, nothing when not (as in his old app)
+      ((e.docIds || []).length
+        ? '<br><span class="rcpt" title="Receipt Attached">' + XT.icon('camera') + '</span>'
+        : '') +
+      '</span></button>'
     );
   }
 

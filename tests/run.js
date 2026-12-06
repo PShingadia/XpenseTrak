@@ -394,6 +394,17 @@ t(
     await page.goto(url + '/#/log/log-ent-amltd-2026-12');
     await page.waitForSelector('.total-hero');
     eq(await h.logTotal(), '£822.73', 'log total as in XpenseTracker');
+    // as in the old app: no "No Receipt" on rows, a camera where a receipt is attached
+    ok(!(await h.text('.list')).includes('No Receipt'), 'rows without a receipt show nothing');
+    eq(await page.locator('.row .rcpt').count(), 0);
+    await page.evaluate(() => {
+      const e = Store.all('expenses').find(x => x.merchantName === 'Pho');
+      Store.put('expenses', e.id, Object.assign({}, e, {docIds: ['doc-test']}), 'edit');
+    });
+    await page.goto(url + '/#/logs');
+    await page.goto(url + '/#/log/log-ent-amltd-2026-12');
+    await page.waitForSelector('.row .rcpt');
+    eq(await page.locator('.row .rcpt').count(), 1, 'a camera on the row with a receipt');
     ok((await h.text('.card')).includes('VAT £137.12'), 'VAT £137.12');
     // the Claim CSV from Review & Export
     await page.evaluate(() => {
