@@ -72,7 +72,7 @@
       f.uncertain.date = true;
     }
     put('date', 'date', date);
-    if (x.currency && Expense.CURRENCIES.indexOf(String(x.currency).toUpperCase()) >= 0)
+    if (x.currency && ExpenseRecord.CURRENCIES.indexOf(String(x.currency).toUpperCase()) >= 0)
       put('currency', 'amount', String(x.currency).toUpperCase());
     var gross = x.total === null || x.total === undefined ? null : Money.parseMinor(x.total);
     if (gross !== null && gross < 0) f.docType = 'credit';

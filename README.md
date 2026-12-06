@@ -39,7 +39,9 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/pickers.js` | Selectors (Merchant, Category, Payment, Client, Description) and merchant defaults. |
 | `js/vat.js` | The VAT editor: one or more rates, from the document or calculated. |
 | `js/reading.js` | Read With Claude: opt-in, fills the form, checks the arithmetic and highlights uncertain values. |
-| `js/expense.js` | The one expense form (scan or manual), files, refund, save, copy, move, void, details. |
+| `js/expenserecord.js` | An expense as the form holds it and as it is saved: defaults, blank, to and from a record, copy. |
+| `js/expenseactions.js` | Void (with Undo), restore, and Details & History for a saved expense. |
+| `js/expense.js` | The one expense form (scan or manual): the rows, files, refund, save, and the More section. |
 | `js/logs.js` | Current Logs, Archived Logs, a log's grouped list, new log, archive and restore, move. |
 | `js/csv.js` | CSV formats from the spec, CSV reading, ZIP writing. Pure; unit-tested. |
 | `js/exports.js` | `select()` (the one query behind exports and analytics), the Export screen, the ZIP with receipts. |
@@ -54,7 +56,7 @@ discovery work, the decisions taken and what isn't done yet.
 | `tests/` | Checks only; the app never loads them (below). |
 
 The scripts are plain JavaScript with no build step. Each one adds a single global object (`Money`, `Store`,
-`Files`, `XT`, `Starter`, `Safety`, `Pickers`, `VatForm`, `Reading`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
+`Files`, `XT`, `Starter`, `Safety`, `Pickers`, `VatForm`, `Reading`, `ExpenseRecord`, `ExpenseActions`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
 `More`, `Assistant`) and starts with a comment saying what it does.
 
 ## Where to look, by what's on screen

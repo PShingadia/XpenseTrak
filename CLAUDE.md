@@ -61,7 +61,7 @@ taken and what's still open.
   new.
 
 ## Where things stand (updated 6 Dec 2026)
-- v18 (tidy: leftover emoji category icons removed). Restore points: `55c9a79` (v17), `2f762a3` (v16), `42d367f` (v15), `268160f` (v14). Tabs: Logs, Analytics,
+- v19 (the expense form split into expenserecord.js, expenseactions.js and expense.js). Restore points: `c2a5f4d` (v18), `55c9a79` (v17), `2f762a3` (v16), `42d367f` (v15), `268160f` (v14). Tabs: Logs, Analytics,
   Ask, More. 16 unit tests and 20 browser checks pass.
 - Removed at Pravin's request: Personal (5 Dec), the Receipt type box, Ask's suggestion buttons, Receipt Numbers and
   Quick Templates. Don't bring them back without asking.

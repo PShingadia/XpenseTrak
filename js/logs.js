@@ -404,8 +404,8 @@
     var id = b.dataset.id;
     if (b.dataset.swipe === 'copy') return Expense.open({copyOf: id});
     if (b.dataset.swipe === 'move') return pickMove([id]);
-    if (b.dataset.swipe === 'void') return Expense.voidExpense(id);
-    if (b.dataset.swipe === 'restore') return Expense.restoreExpense(id);
+    if (b.dataset.swipe === 'void') return ExpenseActions.voidExpense(id);
+    if (b.dataset.swipe === 'restore') return ExpenseActions.restoreExpense(id);
   }
 
   function expRow(e) {
