@@ -1481,3 +1481,18 @@ input[type='file']::file-selector-button {
   width: 16px;
   height: 16px;
 }
+
+/* compact expense rows: two single lines, cut short with … */
+.row.exp .main {
+  min-width: 0;
+}
+.row.exp .t,
+.row.exp .s {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row.exp .s {
+  font-size: 14px;
+}

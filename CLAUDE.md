@@ -61,7 +61,9 @@ taken and what's still open.
   new.
 
 ## Where things stand (updated 6 Dec 2026)
-- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
+- v21: compact expense rows as in his old app: category in bold, merchant below in grey, one line each; the
+  heading's own value is left out (by category the merchant leads; by merchant the date shows). A tap opens the detail.
+- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `0c3a35c` (v20), `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
   Ask, More. 16 unit tests and 20 browser checks pass.
 - Removed at Pravin's request: Personal (5 Dec), the Receipt type box, Ask's suggestion buttons, Receipt Numbers and
   Quick Templates. Don't bring them back without asking.

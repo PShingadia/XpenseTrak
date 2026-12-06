@@ -373,14 +373,18 @@
           '</span><span class="num">' +
           Money.fmt(sub) +
           '</span></div>' +
-          items.map(swipe ? swipeRow : expRow).join('') +
+          items
+            .map(function (e) {
+              return swipe ? swipeRow(e, by) : expRow(e, by);
+            })
+            .join('') +
           '</div>'
         );
       })
       .join('');
   }
   // An expense row you can swipe: right for Copy, left for Move and Void (Restore when voided). gestures.js
-  function swipeRow(e) {
+  function swipeRow(e, by) {
     var right =
       e.status === 'void'
         ? '<button data-swipe="restore" data-id="' + esc(e.id) + '" class="sa-ok">Restore</button>'
@@ -395,7 +399,7 @@
       '">Copy</button><div class="swipe-acts">' +
       right +
       '</div><div class="swipe-row">' +
-      expRow(e) +
+      expRow(e, by) +
       '</div></div>'
     );
   }
@@ -407,13 +411,20 @@
     if (b.dataset.swipe === 'restore') return ExpenseActions.restoreExpense(id);
   }
 
-  function expRow(e) {
-    var title = e.description || e.merchantName || XT.nameOf('categories', e.categoryId, 'Expense');
-    var sub = [
-      e.description ? e.merchantName : '',
-      XT.nameOf('categories', e.categoryId, 'Uncategorised'),
-      Money.ukDate(e.date)
-    ]
+  /* One compact expense row, as in his old app: the category in bold, then the merchant in grey, each on one line
+     (cut short with …), with the amount and a camera (when a receipt is attached) on the right. Whatever the log's
+     group heading already shows is left out: grouped by category, the merchant leads; grouped by merchant or with no
+     heading (Analytics, Ask), the date is added. The description and everything else open with a tap. */
+  function expRow(e, by) {
+    if (typeof by !== 'string') by = '';
+    var cat = XT.nameOf('categories', e.categoryId, 'Uncategorised');
+    var merchant = e.merchantName || e.description || '';
+    var title = by === 'category' ? merchant || cat : cat;
+    var sub = (
+      by === 'category'
+        ? [Money.ukDate(e.date)]
+        : [by === 'merchant' ? '' : merchant, by === 'date' ? '' : Money.ukDate(e.date)]
+    )
       .filter(Boolean)
       .join(' · ');
     var badges = '';
@@ -423,7 +434,7 @@
     if (e.currency !== 'GBP' && !e.fxRate) badges += ' <span class="badge warn">No FX</span>';
     var sel = selecting && selecting.has(e.id);
     return (
-      '<button class="row' +
+      '<button class="row exp' +
       (sel ? ' sel' : '') +
       '" data-exp="' +
       esc(e.id) +
@@ -434,7 +445,7 @@
       '<span class="main"><span class="t">' +
       esc(title) +
       badges +
-      '</span><br><span class="s">' +
+      '</span><span class="s">' +
       esc(sub) +
       '</span></span><span class="v' +
       (e.grossMinor < 0 ? ' neg' : '') +

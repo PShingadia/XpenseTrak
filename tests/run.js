@@ -405,6 +405,39 @@ t(
     await page.goto(url + '/#/log/log-ent-amltd-2026-12');
     await page.waitForSelector('.row .rcpt');
     eq(await page.locator('.row .rcpt').count(), 1, 'a camera on the row with a receipt');
+    // compact rows, as in the old app: the category in bold, the merchant below in grey, one line each
+    const pho = page.locator('.row.exp', {hasText: 'Pho'});
+    eq(await pho.locator('.t').innerText(), 'Business Meal', 'by date: the category leads');
+    eq(await pho.locator('.s').innerText(), 'Pho', 'by date: the merchant below, no description or date');
+    const lines = await pho.evaluate(r =>
+      [...r.querySelectorAll('.t,.s')].map(x =>
+        Math.round(x.getBoundingClientRect().height / parseFloat(getComputedStyle(x).lineHeight || 20))
+      )
+    );
+    ok(
+      lines.every(n => n <= 1),
+      'each line stays on one line'
+    );
+    await page.click('[data-by="category"]');
+    eq(
+      await page.locator('.row.exp', {hasText: 'Pho'}).locator('.t').innerText(),
+      'Pho',
+      'by category: the merchant leads'
+    );
+    await page.click('[data-by="merchant"]');
+    eq(
+      await page.locator('.row.exp', {hasText: '£19.50'}).locator('.s').innerText(),
+      '03/12/2026',
+      'by merchant: the date below'
+    );
+    await page.click('[data-by="date"]');
+    for (const [w, scheme] of [[320, 'light'], [430, 'dark'], [1280, 'light']]) {
+      await page.setViewportSize({width: w, height: 844});
+      await page.emulateMedia({colorScheme: scheme});
+      await page.locator('.row.exp').first().scrollIntoViewIfNeeded();
+      await shot(page, '14-compact-rows-' + w + '-' + scheme);
+    }
+    await page.setViewportSize({width: 390, height: 844});
     ok((await h.text('.card')).includes('VAT £137.12'), 'VAT £137.12');
     // the Claim CSV from Review & Export
     await page.evaluate(() => {
