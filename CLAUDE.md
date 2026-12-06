@@ -70,8 +70,11 @@ taken and what's still open.
 - His 2026 expenses (137, £14,272.95) were imported from his old app, XpenseTracker. His December (5 expenses,
   £822.73) is still in the old app; a browser check types it in and checks the totals.
 - Not every expense has a receipt; that's normal (Pravin, 6 Dec), so don't flag it as a problem.
-- **Next:** Pravin will send the receipts he has, to attach to the 137 imported expenses. They have no receipts attached (the files didn't match on import). Ask Pravin for a
-  few receipt file names, then attach the files to the existing expenses without importing again. Receipts are
+- **Next:** Pravin will send the receipts he has, to attach to the 137 imported expenses. They have no receipts attached (the files didn't match on import). Files are named
+  `Receipt_<date>_<amount>` (e.g. `Receipt_2026-05-01_30.09`): match them by date and gross amount, no CSV needed
+  (Pravin, 6 Dec). Agreed plan: a More › Attach Receipts screen, a preview of matched / unmatched / ambiguous files
+  (he picks for the unclear ones), then upload and SHA-256 check, changing only docIds, docType and evidence via
+  Store.put. Attach to the existing expenses; never import again. Receipts are
   about 50 MB, well within Supabase's 1 GB free file storage.
 - The shared handover note for all three apps is `claude/handover.md` in the claude.ai project "App Development".
 
