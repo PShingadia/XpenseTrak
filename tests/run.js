@@ -438,7 +438,7 @@ t(
     ]) {
       await page.setViewportSize({width: w, height: 844});
       await page.emulateMedia({colorScheme: scheme});
-      await page.locator('.row.exp').first().scrollIntoViewIfNeeded();
+      await page.evaluate(() => document.querySelector('.row.exp').scrollIntoView({block: 'center'}));
       await shot(page, '14-compact-rows-' + w + '-' + scheme);
     }
     await page.setViewportSize({width: 390, height: 844});
