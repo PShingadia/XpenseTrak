@@ -32,6 +32,7 @@
     h += item('archive', 'Archived Logs', archived + ' archived');
     h += item('export', 'Export', 'CSV, or a ZIP with every receipt');
     h += item('import', 'Import From XpenseTracker', 'Bring in your history from a CSV export');
+    h += item('receipts', 'Attach Receipts', 'Add receipts to saved expenses, matched by date and amount');
     h += item('activity', 'Activity', 'Every create, edit, void, move, archive and export');
     h += '</div><div class="section-title" id="settings">Settings</div><div class="list">';
     h += item('entities', 'Businesses', 'VAT registration, financial year, defaults');
@@ -80,6 +81,7 @@
     if (k === 'backup') return backup();
     if (k === 'storage') return storage();
     if (k === 'import') return importer();
+    if (k === 'receipts') return Receipts.open();
     if (k === 'activity') return activity();
     if (k === 'problems') return problems();
     if (k === 'signout')

@@ -431,7 +431,11 @@ t(
       'by merchant: the date below'
     );
     await page.click('[data-by="date"]');
-    for (const [w, scheme] of [[320, 'light'], [430, 'dark'], [1280, 'light']]) {
+    for (const [w, scheme] of [
+      [320, 'light'],
+      [430, 'dark'],
+      [1280, 'light']
+    ]) {
       await page.setViewportSize({width: w, height: 844});
       await page.emulateMedia({colorScheme: scheme});
       await page.locator('.row.exp').first().scrollIntoViewIfNeeded();
@@ -1074,6 +1078,144 @@ t(
     eq(r.cat, 'Business Meal', 'matched your category, not a new one');
     eq(r.doc, 'verified');
     eq(await page.evaluate(() => Store.all('categories').filter(c => c.name === 'Business Meal').length), 1);
+  }
+);
+
+// a ZIP as Windows or the Files app makes it: folders, deflated and stored entries, sizes in the central directory
+function makeZip(entries) {
+  const zlib = require('zlib');
+  const locals = [],
+    central = [];
+  let off = 0;
+  for (const [name, data, deflate] of entries) {
+    const body = data === null ? Buffer.alloc(0) : deflate ? zlib.deflateRawSync(data) : data;
+    const n = Buffer.from(name);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(8, 6); // sizes follow the data, so only the central directory has them
+    lh.writeUInt16LE(deflate ? 8 : 0, 8);
+    lh.writeUInt16LE(n.length, 26);
+    const dd = Buffer.alloc(16);
+    dd.writeUInt32LE(0x08074b50, 0);
+    dd.writeUInt32LE(body.length, 8);
+    dd.writeUInt32LE(data ? data.length : 0, 12);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(deflate ? 8 : 0, 10);
+    ch.writeUInt32LE(body.length, 20);
+    ch.writeUInt32LE(data ? data.length : 0, 24);
+    ch.writeUInt16LE(n.length, 28);
+    ch.writeUInt32LE(off, 42);
+    locals.push(lh, n, body, dd);
+    central.push(ch, n);
+    off += 30 + n.length + body.length + 16;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+
+t(
+  'Attach Receipts: a ZIP from the old app is matched by date and amount; choose when unclear; nothing twice',
+  async ({page, h}) => {
+    await page.evaluate(() => {
+      Store.put('logs', 'log-ent-amltd-2026-05', XT.makeLog('ent-amltd', '2026-05-01', '2026-05-31', null, 'archived'));
+      const ex = (id, date, gross, merchant, extra) =>
+        Store.put(
+          'expenses',
+          id,
+          Object.assign(
+            {
+              logId: 'log-ent-amltd-2026-05',
+              entityId: 'ent-amltd',
+              status: 'confirmed',
+              date,
+              grossMinor: gross,
+              currency: 'GBP',
+              merchantName: merchant,
+              docType: 'none',
+              evidence: 'missing',
+              docIds: [],
+              source: 'import'
+            },
+            extra
+          ),
+          'import'
+        );
+      ex('a', '2026-05-01', 3009, 'The Foresters');
+      ex('b', '2026-05-07', 1947, 'Pho');
+      ex('c', '2026-05-07', 1947, 'Tea Shop');
+      ex('v', '2026-05-01', 3009, 'Voided Twin', {status: 'void'});
+    });
+    const PDF = Buffer.from('%PDF-1.4 receipt');
+    const zip = makeZip([
+      ['2026/', null],
+      ['2026/AMLtd-May2026/Images/Receipt_2026-05-01_30.09.jpg', PNG, true],
+      ['2026/AMLtd-May2026/Images/Receipt_2026-05-07_19.47.jpg', PNG2, false],
+      ['2026/AMLtd-May2026/Files/Receipt-2646-7968.pdf', PDF, true],
+      ['2026/AMLtd-May2026/Untitled attachment 00004.txt', Buffer.from('\r\n'), false],
+      ['__MACOSX/2026/._Receipt_2026-05-01_30.09.jpg', Buffer.from('x'), false]
+    ]);
+    await page.goto(url + '/#/more/receipts');
+    await page.waitForSelector('#ar-files');
+    await page.setInputFiles('#ar-files', {name: '2026.zip', mimeType: 'application/zip', buffer: zip});
+    await page.waitForSelector('#ar-go');
+    const count = async label =>
+      (await page.locator('table.t tr', {hasText: label}).locator('td').nth(1).innerText()).trim();
+    eq(await count('Ready to Attach'), '1', 'one clear match');
+    eq(await count('To Choose'), '2', 'two expenses on 7 May, and a PDF with no date');
+    eq(await count('Skipped'), '1', 'the text file is skipped');
+    ok((await h.text('#ar')).includes('2 expenses match'), 'says why it needs a choice');
+    ok((await h.text('#ar')).includes('Receipt-2646-7968.pdf'), 'a file without a date shows its name');
+    // choose Tea Shop for the 7 May file
+    await page.locator('.ar-row', {hasText: '07/05/2026 · £19.47'}).locator('[data-pick]').click();
+    await page.waitForSelector('#ar-list [data-exp]');
+    eq(await page.locator('#ar-list [data-exp]').first().getAttribute('data-exp'), 'b', 'the likely ones first');
+    await page.fill('#ar-q', 'tea');
+    await page.locator('#ar-list [data-exp="c"]').click();
+    await page.waitForFunction(() => /Attach 2 Receipts/.test(document.querySelector('#ar-go').textContent));
+    for (const [w, scheme] of [
+      [320, 'light'],
+      [430, 'dark'],
+      [1280, 'light']
+    ]) {
+      await page.setViewportSize({width: w, height: 844});
+      await page.emulateMedia({colorScheme: scheme});
+      await shot(page, '15-attach-receipts-' + w + '-' + scheme);
+    }
+    await page.setViewportSize({width: 390, height: 844});
+    await h.tap('#ar-go');
+    await h.ok();
+    await page.waitForFunction(() => Store.get('expenses', 'c').docIds.length === 1);
+    await page.waitForSelector('#ar-go');
+    const r = await page.evaluate(() => {
+      const a = Store.get('expenses', 'a');
+      return {
+        a: [a.docIds.length, a.docType, a.evidence, a.logId, a.grossMinor, a.status].join(),
+        b: Store.get('expenses', 'b').docIds.length,
+        v: Store.get('expenses', 'v').docIds.length,
+        doc: Store.get('documents', a.docIds[0]).uploadState + ' ' + Store.get('documents', a.docIds[0]).originalName,
+        log: Store.get('logs', 'log-ent-amltd-2026-05').status,
+        audit: Store.all('audit').filter(x => /Receipt attached/.test(x.reason || '')).length
+      };
+    });
+    eq(r.a, '1,receipt,attached,log-ent-amltd-2026-05,3009,confirmed', 'only the receipt fields change');
+    eq(r.b, 0, 'the other 7 May expense is left alone');
+    eq(r.v, 0, 'voided expenses are never matched');
+    eq(r.doc, 'verified Receipt_2026-05-01_30.09.jpg', 'uploaded and checked, under its own name');
+    eq(r.log, 'archived', 'the log stays archived');
+    eq(r.audit, 2, 'each one is in Activity');
+    // the same ZIP again adds nothing
+    await page.setInputFiles('#ar-files', {name: '2026.zip', mimeType: 'application/zip', buffer: zip});
+    await page.waitForFunction(() => /Attach 0 Receipts/.test((document.querySelector('#ar-go') || {}).textContent));
+    eq(await count('Already Attached'), '2');
+    eq(await page.locator('#ar-go').isDisabled(), true);
   }
 );
 

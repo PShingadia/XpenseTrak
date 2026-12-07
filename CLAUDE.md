@@ -61,21 +61,22 @@ taken and what's still open.
   new.
 
 ## Where things stand (updated 6 Dec 2026)
+- v22: More › Attach Receipts (`js/receipts.js`): pick the old app's ZIP (or files); `Receipt_<date>_<amount>`
+  names match an expense without a receipt by date and gross; unclear ones are chosen by hand; each file is uploaded
+  and SHA-256 checked, then only docIds, docType and evidence change (works on archived logs too); files already
+  attached are skipped by hash. Tried on his real 2026.zip: 100 receipts read, 13 other files skipped.
 - v21: compact expense rows as in his old app: category in bold, merchant below in grey, one line each; the
   heading's own value is left out (by category the merchant leads; by merchant the date shows). A tap opens the detail.
-- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `0c3a35c` (v20), `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
-  Ask, More. 16 unit tests and 20 browser checks pass.
+- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `97d8f8b` (v21), `0c3a35c` (v20), `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
+  Ask, More. 16 unit tests and 21 browser checks pass.
 - Removed at Pravin's request: Personal (5 Dec), the Receipt type box, Ask's suggestion buttons, Receipt Numbers and
   Quick Templates. Don't bring them back without asking.
 - His 2026 expenses (137, £14,272.95) were imported from his old app, XpenseTracker. His December (5 expenses,
   £822.73) is still in the old app; a browser check types it in and checks the totals.
 - Not every expense has a receipt; that's normal (Pravin, 6 Dec), so don't flag it as a problem.
-- **Next:** Pravin will send the receipts he has, to attach to the 137 imported expenses. They have no receipts attached (the files didn't match on import). Files are named
-  `Receipt_<date>_<amount>` (e.g. `Receipt_2026-05-01_30.09`): match them by date and gross amount, no CSV needed
-  (Pravin, 6 Dec). Agreed plan: a More › Attach Receipts screen, a preview of matched / unmatched / ambiguous files
-  (he picks for the unclear ones), then upload and SHA-256 check, changing only docIds, docType and evidence via
-  Store.put. Attach to the existing expenses; never import again. Receipts are
-  about 50 MB, well within Supabase's 1 GB free file storage.
+- **Next:** Pravin runs More › Attach Receipts with his 2026.zip (98 `Receipt_` photos, Jan–Nov, plus 2 PDFs
+  without a date in the name, to choose by hand). Sep–Nov photos are small 480×640 copies padded with zeros; they
+  open fine and are kept exactly as they are. December's receipts weren't in the ZIP.
 - The shared handover note for all three apps is `claude/handover.md` in the claude.ai project "App Development".
 
 ## Git

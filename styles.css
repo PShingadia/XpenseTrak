@@ -1496,3 +1496,32 @@ input[type='file']::file-selector-button {
 .row.exp .s {
   font-size: 14px;
 }
+
+/* Attach Receipts: a tick to leave a matched file out, the file name, and Choose / Change */
+.ar-row {
+  cursor: default;
+}
+.ar-row .main {
+  min-width: 0;
+}
+.ar-row .t,
+.ar-row .s {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ar-tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -8px 0 -8px -10px;
+}
+.ar-tick input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+.ar-row .btn {
+  flex: none;
+}

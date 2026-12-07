@@ -48,6 +48,7 @@ discovery work, the decisions taken and what isn't done yet.
 | `js/analytics.js` | Analytics: filters, KPIs, trend, breakdowns, VAT views, data quality, drill-through. |
 | `js/settings.js` | Settings lists: merchants (merge), categories, descriptions, payments, clients, businesses, VAT rates. |
 | `js/more.js` | The More tab: backup and restore, storage, activity, import from XpenseTracker, receipt-reading settings. |
+| `js/receipts.js` | More › Attach Receipts: adds receipt files (a ZIP or photos/PDFs) to saved expenses, matched by date and amount from names like `Receipt_2026-05-01_30.09`; reads deflated ZIPs. |
 | `js/assistant.js` | The Ask tab: a quiet assistant that answers from your records and opens drafts or suggestions for you to confirm. |
 | `js/gestures.js` | Swipe an expense row left for Move / Void, right for Copy; pull down to sync. |
 | `js/main.js` | Start-up: sign-in, load and sync, first run, roll-over, routes, document links. Loaded last. |
@@ -57,7 +58,7 @@ discovery work, the decisions taken and what isn't done yet.
 
 The scripts are plain JavaScript with no build step. Each one adds a single global object (`Money`, `Store`,
 `Files`, `XT`, `Starter`, `Safety`, `Pickers`, `VatForm`, `Reading`, `ExpenseRecord`, `ExpenseActions`, `Expense`, `Logs`, `Csv`, `Exports`, `Analytics`, `Settings`,
-`More`, `Assistant`) and starts with a comment saying what it does.
+`More`, `Receipts`, `Assistant`) and starts with a comment saying what it does.
 
 ## Where to look, by what's on screen
 
@@ -67,7 +68,7 @@ The scripts are plain JavaScript with no build step. Each one adds a single glob
 - **Export:** `js/exports.js` (screen and ZIP) and `js/csv.js` (column formats).
 - **Analytics:** `js/analytics.js`.
 - **Ask:** `js/assistant.js` (screen, tools, conversation) and mode `ask` in the Claude function.
-- **More:** `js/more.js`; the settings lists are in `js/settings.js`.
+- **More:** `js/more.js`; the settings lists are in `js/settings.js`; Attach Receipts is `js/receipts.js`.
 
 ## How some things work
 
@@ -110,6 +111,7 @@ a real account. It checks:
 - AT-LOG-01 to AT-LOG-03: roll-over, archive and restore, move
 - AT-UX-01 to AT-UX-05: selectors, Title Case, 44 px targets
 - New Expense goes to an active log; Pravin's December 2026 typed in through the form agrees with Analytics and the Claim CSV
+- Attach Receipts: a ZIP matched by date and amount, a choice where unclear, nothing attached twice
 - Read With Claude, document links, backup and restore, import, VAT rate versions
 - light and dark, at 320 px, 430 px and 1280 px
 
