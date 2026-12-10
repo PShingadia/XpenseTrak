@@ -226,7 +226,7 @@ t('AT-03 + VAT-04: £120 (20%) + £30 − £10 refund = £140 on the log, CSV an
   await h.tap('[data-export]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-do="csv"]')]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
-  const rows = csv.replace('\ufeff', '').trim().split('\r\n');
+  const rows = csv.replace('\ufeff', '').trim().split('\n');
   eq(rows[0], 'AM Ltd - December 2026');
   eq(rows[1], '1 December 2026 - 31 December 2026');
   eq(rows[2], 'Total: £ 140.00');
@@ -239,7 +239,8 @@ t('AT-03 + VAT-04: £120 (20%) + £30 − £10 refund = £140 on the log, CSV an
     ),
     'row with receipt link: ' + rows[6]
   );
-  eq(dl.suggestedFilename(), 'Expenses AM Ltd - December 2026.csv');
+  eq(dl.suggestedFilename(), 'AM Ltd - December 2026.csv');
+  ok(!csv.includes('\r'), 'plain line breaks, so no empty rows appear in Excel');
   await shot(page, '06-export');
   await h.panelBack();
   await page.goto(url + '/#/analytics');
@@ -948,7 +949,13 @@ t('AT-04: ZIP has one row per expense, every original, and matching hashes', asy
   const z = await page.evaluate(() =>
     Exports.buildZip({basis: 'log', logId: 'log-ent-amltd-2026-12', status: 'confirmed'}, () => {}).then(r => {
       const files = More.unzip(r.data);
-      return {names: Object.keys(files), manifest: r.manifest, csv: new TextDecoder().decode(files['expenses.csv'])};
+      const claim = Object.keys(files).find(n => / - .*\.csv$/.test(n));
+      return {
+        names: Object.keys(files),
+        manifest: r.manifest,
+        csv: new TextDecoder().decode(files['expenses.csv']),
+        claim: new TextDecoder().decode(files[claim])
+      };
     })
   );
   ok(
@@ -957,7 +964,16 @@ t('AT-04: ZIP has one row per expense, every original, and matching hashes', asy
       z.names.includes('vat_breakdown.csv') &&
       z.names.includes('manifest.json')
   );
-  eq(z.names.filter(n => n.startsWith('receipts/')).length, 2);
+  const photos = z.names.filter(n => n.startsWith('receipts/')).sort();
+  eq(photos.length, 2);
+  ok(
+    photos.every(n => /^receipts\/Receipt_\d{4}-\d{2}-\d{2}_(20|35)\.00\.png$/.test(n)),
+    'named as in the Claim CSV: ' + photos
+  );
+  ok(
+    photos.every(n => z.claim.includes('""' + n.slice(9, -4) + '""')),
+    'each photo’s name is in the Claim CSV’s Receipt column'
+  );
   eq(z.manifest.counts.expenses, 2);
   eq(z.manifest.totals.grossGBP, '55.00');
   ok(z.csv.includes('/documents/'), 'permanent links, no signed tokens');

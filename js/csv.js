@@ -85,10 +85,12 @@
         .map(function (r) {
           return r.map(cell).join(',');
         })
-        .join('\r\n') +
-      '\r\n'
+        .join('\n') +
+      '\n'
     );
   }
+  // Lines end in a plain line feed, which Excel reads correctly. (With CR LF, a share or sync step that turns LF into
+  // CR LF makes CR CR LF, and Excel then shows an empty row after every line: seen 10 Dec 2026.)
   function base(minor, e) {
     if (minor === null || minor === undefined) return null;
     if (!e.currency || e.currency === 'GBP') return minor;
@@ -259,14 +261,35 @@
     return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
   }
   // meta: {title, period, totalMinor}; ctx as for expensesCsv
+  // One name per receipt for a claim, as in XpenseTracker: Receipt_<date>_<amount>. The same name is shown in the
+  // Claim CSV's Receipt column and given to the photo in the ZIP, so a row can be traced to its receipt. Names are
+  // unique within the export: a second expense on the same date for the same amount gets _2, and an expense's second
+  // file gets -2 (Receipt_2026-11-16_19.77-2.jpg). -> {exp: {expenseId: name}, doc: {documentId: name}}
+  function receiptNames(list, ctx) {
+    var out = {exp: {}, doc: {}},
+      used = {};
+    list.forEach(function (e) {
+      var docs = ctx.docs(e);
+      if (!docs.length) return;
+      var base = 'Receipt_' + e.date + '_' + money(e.grossMinor),
+        name = base;
+      for (var n = 2; used[name]; n++) name = base + '_' + n;
+      used[name] = 1;
+      out.exp[e.id] = name;
+      docs.forEach(function (d, i) {
+        out.doc[d.id] = i ? name + '-' + (i + 1) : name;
+      });
+    });
+    return out;
+  }
+
   function claimCsv(list, meta, ctx) {
     var rows = [[meta.title], [meta.period], ['Total: £ ' + thousands(meta.totalMinor)], [], [], CLAIM_HEADER];
     var sum = {a: 0, v: 0, c: 0};
+    var names = receiptNames(list, ctx);
     list.forEach(function (e) {
       var docs = ctx.docs(e);
-      var label =
-        'Receipt_' + e.date + '_' + money(e.grossMinor) + (docs.length > 1 ? ' (+' + (docs.length - 1) + ')' : '');
-      var link = docs.length ? '=HYPERLINK("' + ctx.link(docs[0].id) + '","' + label + '")' : '';
+      var link = docs.length ? '=HYPERLINK("' + ctx.link(docs[0].id) + '","' + names.exp[e.id] + '")' : '';
       var vat = e.vatMinor === null || e.vatMinor === undefined ? null : e.vatMinor;
       var cost = e.grossMinor - (vat || 0);
       sum.a += e.grossMinor;
@@ -418,6 +441,7 @@
     documentsCsv: documentsCsv,
     summaryCsv: summaryCsv,
     claimCsv: claimCsv,
+    receiptNames: receiptNames,
     CLAIM_HEADER: CLAIM_HEADER,
     crc32: crc32,
     zip: zip,

@@ -250,7 +250,7 @@ test('claim CSV: the reclaim workbook layout (rows 1–6, columns, totals)', () 
     c
   )
     .replace('\ufeff', '')
-    .split('\r\n');
+    .split('\n');
   assert.deepEqual(rows.slice(0, 6), [
     'AM Ltd - May 2026',
     '1 May 2026 - 31 May 2026',
@@ -266,4 +266,19 @@ test('claim CSV: the reclaim workbook layout (rows 1–6, columns, totals)', () 
   assert.equal(rows[7], '06/05/2026,Zafari,Personal Development,GBP,Other,MasterCard,,1092.00,0.00,1092.00');
   assert.equal(rows[8], '');
   assert.equal(rows[9], ',,,,,,,1122.09,5.02,1117.07');
+});
+
+test('claim receipts: one unique name per receipt, the same in the CSV and the ZIP', () => {
+  const e = (id, docIds) => ({id, date: '2026-11-16', grossMinor: 1977, docIds});
+  const c = Object.assign({}, ctx, {docs: x => x.docIds.map(id => ({id}))});
+  const n = Csv.receiptNames([e('a', ['d1']), e('b', ['d2', 'd3']), e('c', [])], c);
+  assert.deepEqual(n.exp, {a: 'Receipt_2026-11-16_19.77', b: 'Receipt_2026-11-16_19.77_2'});
+  assert.deepEqual(n.doc, {
+    d1: 'Receipt_2026-11-16_19.77',
+    d2: 'Receipt_2026-11-16_19.77_2',
+    d3: 'Receipt_2026-11-16_19.77_2-2'
+  });
+  const csv = Csv.claimCsv([e('a', ['d1']), e('b', ['d2', 'd3'])], {title: 'T', period: 'P', totalMinor: 0}, c);
+  assert.ok(!csv.includes('\r'), 'plain line breaks');
+  assert.ok(csv.includes('""Receipt_2026-11-16_19.77_2""'));
 });

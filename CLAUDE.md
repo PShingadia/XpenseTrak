@@ -61,6 +61,11 @@ taken and what's still open.
   new.
 
 ## Where things stand (updated 10 Dec 2026)
+- v24: Claim CSV fixes from his workbook (10 Dec): lines end in LF only (CR LF became CR CR LF on the way to his
+  PC, so Excel showed an empty row after every line and the headings on row 11); file named after the title, e.g.
+  `AM Ltd - November 2026.csv`; the title uses the business when only one is in the list. Receipts in the ZIP are
+  named as in the Receipt column (`Csv.receiptNames`: Receipt_<date>_<amount>, `_2` for a same-date same-amount
+  expense, `-2` for an expense's second file) so each row traces to its photo.
 - v23: Crop & Rotate (`js/crop.js`): a Crop button under each photo in the expense form, for new and saved receipts
   (archived logs too: saved at once). The edited JPEG is a new document with `editedFrom` (the original's id) and
   `edit` ({rot, x, y, w, h}); it replaces the original in `docIds`, so it is shown, read and exported. The original is
@@ -72,8 +77,8 @@ taken and what's still open.
   attached are skipped by hash. Tried on his real 2026.zip: 100 receipts read, 13 other files skipped.
 - v21: compact expense rows as in his old app: category in bold, merchant below in grey, one line each; the
   heading's own value is left out (by category the merchant leads; by merchant the date shows). A tap opens the detail.
-- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `6518b47` (v22), `97d8f8b` (v21), `0c3a35c` (v20), `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
-  Ask, More. 16 unit tests and 22 browser checks pass.
+- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `694c2d0` (v23), `6518b47` (v22), `97d8f8b` (v21), `0c3a35c` (v20), `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
+  Ask, More. 17 unit tests and 22 browser checks pass.
 - Removed at Pravin's request: Personal (5 Dec), the Receipt type box, Ask's suggestion buttons, Receipt Numbers and
   Quick Templates. Don't bring them back without asking.
 - His 2026 expenses (137, £14,272.95) were imported from his old app, XpenseTracker. His December (5 expenses,
