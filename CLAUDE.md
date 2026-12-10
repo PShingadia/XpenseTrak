@@ -60,21 +60,27 @@ taken and what's still open.
   browser checks, which use a stand-in Supabase (`tests/fakes.js`) and never his account. Add a check for anything
   new.
 
-## Where things stand (updated 6 Dec 2026)
+## Where things stand (updated 10 Dec 2026)
+- v23: Crop & Rotate (`js/crop.js`): a Crop button under each photo in the expense form, for new and saved receipts
+  (archived logs too: saved at once). The edited JPEG is a new document with `editedFrom` (the original's id) and
+  `edit` ({rot, x, y, w, h}); it replaces the original in `docIds`, so it is shown, read and exported. The original is
+  never changed, stays in `documents` and the backup, and is uploaded with it (`Files.commitDocs`). Editing again starts
+  from the original; Reset puts it back.
 - v22: More › Attach Receipts (`js/receipts.js`): pick the old app's ZIP (or files); `Receipt_<date>_<amount>`
   names match an expense without a receipt by date and gross; unclear ones are chosen by hand; each file is uploaded
   and SHA-256 checked, then only docIds, docType and evidence change (works on archived logs too); files already
   attached are skipped by hash. Tried on his real 2026.zip: 100 receipts read, 13 other files skipped.
 - v21: compact expense rows as in his old app: category in bold, merchant below in grey, one line each; the
   heading's own value is left out (by category the merchant leads; by merchant the date shows). A tap opens the detail.
-- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `97d8f8b` (v21), `0c3a35c` (v20), `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
-  Ask, More. 16 unit tests and 21 browser checks pass.
+- v20: receipts shown as in his old app (a camera on rows with a receipt, nothing otherwise; Analytics counts "Without a Receipt" for information only, not as a warning). v19 split the expense form into expenserecord.js, expenseactions.js and expense.js. Restore points: `6518b47` (v22), `97d8f8b` (v21), `0c3a35c` (v20), `7716ccf` (v19), `c2a5f4d` (v18), `55c9a79` (v17). Tabs: Logs, Analytics,
+  Ask, More. 16 unit tests and 22 browser checks pass.
 - Removed at Pravin's request: Personal (5 Dec), the Receipt type box, Ask's suggestion buttons, Receipt Numbers and
   Quick Templates. Don't bring them back without asking.
 - His 2026 expenses (137, £14,272.95) were imported from his old app, XpenseTracker. His December (5 expenses,
   £822.73) is still in the old app; a browser check types it in and checks the totals.
 - Not every expense has a receipt; that's normal (Pravin, 6 Dec), so don't flag it as a problem.
-- **Next:** Pravin runs More › Attach Receipts with his 2026.zip (98 `Receipt_` photos, Jan–Nov, plus 2 PDFs
+- **Next:** P1 items if he wants them (budgets, split categories, XLSX/PDF reports). Receipts: Pravin ran More ›
+  Attach Receipts (93 attached on 7 Dec; 5 September ones and 2 PDFs were left to finish) with his 2026.zip (98 `Receipt_` photos, Jan–Nov, plus 2 PDFs
   without a date in the name, to choose by hand). Sep–Nov photos are small 480×640 copies padded with zeros; they
   open fine and are kept exactly as they are. December's receipts weren't in the ZIP.
 - The shared handover note for all three apps is `claude/handover.md` in the claude.ai project "App Development".

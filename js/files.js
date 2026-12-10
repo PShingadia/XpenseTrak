@@ -196,9 +196,15 @@
           return done;
         });
     },
-    // Make sure each document is verified in the cloud and its record saved
+    // Make sure each document is verified in the cloud and its record saved, with the original of a cropped photo
     commitDocs: function (ids) {
-      return ids.reduce(function (p, id) {
+      var all = [];
+      ids.forEach(function (id) {
+        var d = Store.get('documents', id);
+        if (d && d.editedFrom && all.indexOf(d.editedFrom) < 0) all.push(d.editedFrom);
+        if (all.indexOf(id) < 0) all.push(id);
+      });
+      return all.reduce(function (p, id) {
         return p.then(function () {
           var d = Store.get('documents', id);
           if (!d || d.uploadState === 'verified') return;

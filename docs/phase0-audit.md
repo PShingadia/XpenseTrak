@@ -74,7 +74,7 @@ Not done yet, or done differently:
 
 | Item | Status |
 | --- | --- |
-| Crop and rotate before saving (CAP-01) | Not yet. The iPhone camera's own Retake and preview are used. Next on the list. |
+| Crop and rotate before saving (CAP-01) | Done (v23), for new photos and saved receipts alike. The edited JPEG is a new file linked to the original (`editedFrom`), which is kept unchanged and stays in the backup; the edited copy is what's shown, read and exported. |
 | iOS share sheet into the app (CAP-01) | Not possible for a home-screen web app on iOS. Save the attachment to Files, then Scan › Choose File. |
 | Separate optimised preview copies (ST-04) | Thumbnails are made on the device when shown, and nothing extra is stored. The original is never changed. |
 | Daily automatic backup to OneDrive (ST-05) | This needs a machine that runs on a schedule, so the fallback in the spec is used: one-tap backup plus a stale-backup warning. |

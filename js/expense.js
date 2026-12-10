@@ -18,7 +18,7 @@
     restoreExpense = ExpenseActions.restoreExpense,
     details = ExpenseActions.details;
   // ---- the form ----
-  var cur = null; // {f, p}
+  var cur = null; // {f, p, readOnly, hidden: originals of cropped photos not saved yet, by id}
 
   // A new expense can only go into an active log of an active business
   function usableLog(id) {
@@ -82,9 +82,9 @@
         return false;
       }
     });
-    cur = {f: f, p: p, readOnly: readOnly};
+    cur = {f: f, p: p, readOnly: readOnly, hidden: {}};
     function discardNew() {
-      f.docs.forEach(function (d) {
+      f.docs.concat(hiddenDocs()).forEach(function (d) {
         if (!Store.get('documents', d.id)) Files.discard(d);
       });
     }
@@ -258,17 +258,26 @@
         '<div class="thumbs">' +
         f.docs
           .map(function (d, i) {
+            var photo = d.mime !== 'application/pdf';
             return (
-              '<div class="thumb" data-doc="' +
+              '<div class="thumbcol"><div class="thumb" data-doc="' +
               i +
               '" id="th-' +
               esc(d.id) +
               '">' +
-              (d.mime === 'application/pdf' ? 'PDF' : '') +
+              (photo ? '' : 'PDF') +
               (ro ? '' : '<button class="x" data-rm="' + i + '" aria-label="Remove File">✕</button>') +
               '<span class="st">' +
               (d.uploadState === 'verified' ? 'Saved' : 'Not Uploaded') +
-              '</span></div>'
+              '</span></div>' +
+              (photo && f.status !== 'void'
+                ? '<button type="button" class="btn ghost crop-btn" data-crop="' +
+                  i +
+                  '" aria-label="Crop and Rotate">' +
+                  (d.editedFrom ? 'Cropped' : 'Crop') +
+                  '</button>'
+                : '') +
+              '</div>'
             );
           })
           .join('') +
@@ -394,23 +403,28 @@
       p.classList.remove('drop');
       if (!cur.readOnly && ev.dataTransfer.files.length) addFiles(ev.dataTransfer.files);
     });
-    XT.onTap(p, '[data-row], #x-scan, #x-read, #x-draft, #x-save, [data-act], .thumb, .x', function (el, ev) {
-      if (cur.readOnly && !el.dataset.doc && el.dataset.act !== 'details' && el.dataset.act !== 'copy') return;
-      if (el.classList.contains('x')) {
-        ev.stopPropagation();
-        return removeFile(+el.dataset.rm);
+    XT.onTap(
+      p,
+      '[data-row], #x-scan, #x-read, #x-draft, #x-save, [data-act], .thumb, .x, [data-crop]',
+      function (el, ev) {
+        if (el.dataset.crop !== undefined) return cropFile(+el.dataset.crop);
+        if (cur.readOnly && !el.dataset.doc && el.dataset.act !== 'details' && el.dataset.act !== 'copy') return;
+        if (el.classList.contains('x')) {
+          ev.stopPropagation();
+          return removeFile(+el.dataset.rm);
+        }
+        if (el.dataset.doc !== undefined)
+          return Files.open(cur.f.docs[+el.dataset.doc]).catch(function (e) {
+            XT.toast('Couldn’t open the file: ' + e.message);
+          });
+        if (el.id === 'x-scan') return chooseSource();
+        if (el.id === 'x-read') return readNow();
+        if (el.id === 'x-draft') return save('draft');
+        if (el.id === 'x-save') return save('confirmed');
+        if (el.dataset.act) return act(el.dataset.act);
+        tapRow(el.dataset.row, ev);
       }
-      if (el.dataset.doc !== undefined)
-        return Files.open(cur.f.docs[+el.dataset.doc]).catch(function (e) {
-          XT.toast('Couldn’t open the file: ' + e.message);
-        });
-      if (el.id === 'x-scan') return chooseSource();
-      if (el.id === 'x-read') return readNow();
-      if (el.id === 'x-draft') return save('draft');
-      if (el.id === 'x-save') return save('confirmed');
-      if (el.dataset.act) return act(el.dataset.act);
-      tapRow(el.dataset.row, ev);
-    });
+    );
   }
   function touched(k) {
     cur.f.touched[k] = true;
@@ -564,6 +578,75 @@
         if (f.docs.length && fresh && s.ocrAuto !== false && (s.ocrConsent || !s.ocrAsked)) readNow();
       });
   }
+  // Crop & Rotate a photo (Crop.open). The original is kept, never changed, and linked from the edited copy
+  // (editedFrom); the copy takes its place on the expense, so it is what's shown, read and exported. Editing again
+  // starts from the original; Reset puts the original back. In an archived log only the receipt changes, so it is
+  // saved at once; otherwise it is saved with the expense.
+  function hiddenDocs() {
+    return Object.keys(cur.hidden).map(function (k) {
+      return cur.hidden[k];
+    });
+  }
+  function cropFile(i) {
+    var f = cur.f,
+      d = f.docs[i];
+    var orig = d.editedFrom ? Store.get('documents', d.editedFrom) || cur.hidden[d.editedFrom] : d;
+    if (!orig) return XT.toast('The original photo couldn’t be found.');
+    Files.blob(orig)
+      .then(function (b) {
+        return Crop.open(b, d.edit);
+      })
+      .then(function (r) {
+        if (!r) return;
+        var whole = r === 'reset' || Crop.isWhole(r.edit);
+        if (whole && !d.editedFrom) return;
+        var next = whole
+          ? Promise.resolve(orig)
+          : Files.take(
+              new File([r.blob], orig.originalName.replace(/\.[^.]*$/, '') + ' (Cropped).jpg', {type: 'image/jpeg'})
+            ).then(function (t) {
+              t.doc.editedFrom = orig.id;
+              t.doc.edit = r.edit;
+              return t.doc;
+            });
+        return next.then(function (nd) {
+          if (!Store.get('documents', orig.id)) cur.hidden[orig.id] = orig;
+          if (cur.readOnly) return cropSaveNow(i, nd);
+          if (d !== orig && !Store.get('documents', d.id)) Files.discard(d);
+          f.docs[i] = nd;
+          draw();
+        });
+      })
+      .catch(function (e) {
+        XT.toast('Couldn’t open the photo: ' + e.message);
+      });
+  }
+  function cropSaveNow(i, nd) {
+    var f = cur.f,
+      was = f.docs[i];
+    var up = Store.get('documents', nd.id)
+      ? Promise.resolve()
+      : Files.upload(nd).then(function (v) {
+          Store.put('documents', v.id, v, 'create', 'Crop & Rotate');
+        });
+    XT.toast('Saving…');
+    return up.then(
+      function () {
+        var e = Object.assign({}, Store.get('expenses', f.id));
+        e.docIds = (e.docIds || []).map(function (id) {
+          return id === was.id ? nd.id : id;
+        });
+        Store.put('expenses', f.id, e, 'edit', nd.editedFrom ? 'Receipt cropped' : 'Receipt crop reset');
+        f.docs[i] = nd;
+        draw();
+        XT.toast('Saved.');
+      },
+      function (err) {
+        Files.discard(nd);
+        XT.toast('Couldn’t save the photo: ' + err.message);
+      }
+    );
+  }
   function removeFile(i) {
     var f = cur.f,
       d = f.docs[i];
@@ -693,7 +776,13 @@
         });
         f.merchantId = mid;
       }
-      var newDocs = f.docs.filter(function (d) {
+      // the originals of photos cropped before this save are kept too
+      var kept = hiddenDocs().filter(function (o) {
+        return f.docs.some(function (d) {
+          return d.editedFrom === o.id;
+        });
+      });
+      var newDocs = f.docs.concat(kept).filter(function (d) {
         return !Store.get('documents', d.id);
       });
       newDocs.forEach(function (d) {

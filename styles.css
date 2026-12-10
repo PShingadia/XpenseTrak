@@ -653,6 +653,17 @@ input[type='date']::-webkit-date-and-time-value {
   cursor: pointer;
   overflow: hidden;
 }
+.thumbcol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 76px;
+}
+.crop-btn {
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 14px;
+}
 .thumb .x {
   position: absolute;
   top: 2px;
@@ -1524,4 +1535,111 @@ input[type='file']::file-selector-button {
 }
 .ar-row .btn {
   flex: none;
+}
+
+/* Crop & Rotate (js/crop.js): the photo full screen, a box with corner handles, dimmed outside */
+.crop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #fff;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.crop-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+}
+.crop-bar b {
+  white-space: nowrap;
+}
+.crop-bar .btn {
+  min-height: 44px;
+  min-width: 80px;
+}
+.crop-bar .btn.ghost {
+  color: #fff;
+}
+.crop-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.crop-img {
+  position: relative;
+  touch-action: none;
+}
+.crop-img canvas {
+  display: block;
+}
+.crop-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+  cursor: move;
+  touch-action: none;
+}
+.crop-h {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+}
+.crop-h::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 4px solid #fff;
+}
+.crop-h.nw {
+  left: -22px;
+  top: -22px;
+  cursor: nwse-resize;
+}
+.crop-h.ne {
+  right: -22px;
+  top: -22px;
+  cursor: nesw-resize;
+}
+.crop-h.sw {
+  left: -22px;
+  bottom: -22px;
+  cursor: nesw-resize;
+}
+.crop-h.se {
+  right: -22px;
+  bottom: -22px;
+  cursor: nwse-resize;
+}
+.crop-h.nw::after {
+  left: 18px;
+  top: 18px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.crop-h.ne::after {
+  right: 18px;
+  top: 18px;
+  border-left: 0;
+  border-bottom: 0;
+}
+.crop-h.sw::after {
+  left: 18px;
+  bottom: 18px;
+  border-right: 0;
+  border-top: 0;
+}
+.crop-h.se::after {
+  right: 18px;
+  bottom: 18px;
+  border-left: 0;
+  border-top: 0;
 }

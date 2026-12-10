@@ -1219,6 +1219,154 @@ t(
   }
 );
 
+t(
+  'Crop & Rotate: a new photo and a saved receipt in an archived log; the original is kept and Reset brings it back',
+  async ({page, h}) => {
+    // a 400 × 200 photo: left half red, right half blue
+    const photo = Buffer.from(
+      await page.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 400;
+        c.height = 200;
+        const g = c.getContext('2d');
+        g.fillStyle = '#f00';
+        g.fillRect(0, 0, 200, 200);
+        g.fillStyle = '#00f';
+        g.fillRect(200, 0, 200, 200);
+        return c.toDataURL('image/png').split(',')[1];
+      }),
+      'base64'
+    );
+    // what a saved file looks like: its size and the colour a quarter of the way in from the top left
+    const look = id =>
+      page.evaluate(async id => {
+        const d = Store.get('documents', id);
+        const img = await createImageBitmap(await Files.blob(d));
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const px = g.getImageData(img.width >> 2, img.height >> 2, 1, 1).data;
+        return (
+          img.width + 'x' + img.height + ' ' + (px[0] > 200 && px[2] < 60 ? 'red' : px[2] > 200 ? 'blue' : 'other')
+        );
+      }, id);
+    const halve = async () => {
+      const b = await page.locator('.crop-box').boundingBox();
+      const se = await page.locator('.crop-h.se').boundingBox();
+      await page.mouse.move(se.x + 22, se.y + 22);
+      await page.mouse.down();
+      await page.mouse.move(se.x + 22 - b.width / 2, se.y + 22, {steps: 5});
+      await page.mouse.up();
+    };
+
+    // 1. a new expense: keep the left half, turn it a quarter, save
+    await h.tap('[data-log="log-ent-amltd-2026-12"]');
+    await h.tap('#log-new');
+    await page.fill('#x-amount', '7.20');
+    await page.setInputFiles('#x-file', {name: 'till.png', mimeType: 'image/png', buffer: photo});
+    await page.waitForSelector('[data-crop="0"]');
+    await page.click('[data-crop="0"]');
+    await page.waitForSelector('.crop canvas');
+    await halve();
+    await page.click('.crop [data-c="rotate"]');
+    for (const [w, scheme] of [
+      [320, 'light'],
+      [430, 'dark'],
+      [1280, 'light']
+    ]) {
+      await page.setViewportSize({width: w, height: 844});
+      await page.emulateMedia({colorScheme: scheme});
+      await shot(page, '16-crop-' + w + '-' + scheme);
+    }
+    await page.setViewportSize({width: 390, height: 844});
+    await page.emulateMedia({colorScheme: 'light'});
+    await page.click('.crop [data-c="done"]');
+    await page.waitForSelector('.crop', {state: 'detached'});
+    eq(await page.locator('[data-crop="0"]').innerText(), 'Cropped');
+    await page.locator('.thumbs').scrollIntoViewIfNeeded();
+    await shot(page, '16-crop-form');
+    await page.click('#x-save');
+    await page.waitForSelector('.expense-panel', {state: 'detached'});
+    const a = await page.evaluate(() => {
+      const e = Store.all('expenses').find(x => x.grossMinor === 720);
+      const d = Store.get('documents', e.docIds[0]);
+      const o = Store.get('documents', d.editedFrom);
+      return {
+        ids: e.docIds.length,
+        edited: d.id,
+        orig: o && o.id,
+        states: d.uploadState + ' ' + (o && o.uploadState),
+        name: d.originalName,
+        origSha: o && o.sha256
+      };
+    });
+    eq(a.ids, 1, 'the expense shows one receipt: the edited copy');
+    eq(a.states, 'verified verified', 'both uploaded and checked');
+    eq(a.name, 'till (Cropped).jpg');
+    eq(await look(a.edited), '200x200 red', 'the left half, turned a quarter');
+    eq(await look(a.orig), '400x200 red', 'the original is untouched');
+
+    // 2. a saved receipt in an archived log: crop it there and then; Reset puts the original back
+    const origId = await page.evaluate(async () => {
+      Store.put('logs', 'log-ent-amltd-2026-05', XT.makeLog('ent-amltd', '2026-05-01', '2026-05-31', null, 'archived'));
+      const d = Store.all('documents').find(x => !x.editedFrom);
+      Store.put(
+        'expenses',
+        'old',
+        {
+          logId: 'log-ent-amltd-2026-05',
+          entityId: 'ent-amltd',
+          status: 'confirmed',
+          date: '2026-05-03',
+          grossMinor: 1500,
+          currency: 'GBP',
+          merchantName: 'Pho',
+          docType: 'receipt',
+          evidence: 'attached',
+          docIds: [d.id]
+        },
+        'import'
+      );
+      Expense.open({id: 'old'});
+      return d.id;
+    });
+    await page.waitForSelector('[data-crop="0"]');
+    await page.click('[data-crop="0"]');
+    await page.waitForSelector('.crop canvas');
+    await page.click('.crop [data-c="rotate"]');
+    await page.click('.crop [data-c="done"]');
+    await page.waitForFunction(id => Store.get('expenses', 'old').docIds[0] !== id, origId);
+    const b = await page.evaluate(() => {
+      const e = Store.get('expenses', 'old');
+      const d = Store.get('documents', e.docIds[0]);
+      return [
+        d.editedFrom,
+        d.uploadState,
+        e.logId,
+        Store.get('logs', e.logId).status,
+        Store.all('audit').filter(x => x.reason === 'Receipt cropped').length
+      ].join();
+    });
+    eq(
+      b,
+      origId + ',verified,log-ent-amltd-2026-05,archived,1',
+      'saved at once, linked to the original, log stays archived'
+    );
+    eq(
+      await look(await page.evaluate(() => Store.get('expenses', 'old').docIds[0])),
+      '200x400 blue',
+      'turned a quarter anticlockwise: the blue right side is now at the top'
+    );
+    await page.click('[data-crop="0"]');
+    await page.waitForSelector('.crop canvas');
+    await page.click('.crop [data-c="reset"]');
+    await page.waitForFunction(id => Store.get('expenses', 'old').docIds[0] === id, origId);
+    eq(await page.locator('[data-crop="0"]').innerText(), 'Crop', 'back to the photo as taken');
+  }
+);
+
 t('VAT rate change adds a dated version and keeps the old one', async ({page}) => {
   const r = await page.evaluate(() => {
     const c = Store.get('vatcodes', 'vat-S');
